@@ -27,3 +27,6 @@ Removes Chrome/Android app handoff for X search and routes X links through a ded
 
 ## v2.1 X public-index discovery
 Default search is now a public web index (Google or DuckDuckGo) restricted to X status links. The dedicated in-app browser intercepts direct and recognized search redirect URLs, validates HTTPS host/path, resolves public MP4s through existing code, and never launches another app. Native X website search is separate. This does not offer a comprehensive or exact-date search of all X posts; web search can require verification, and live-only or protected content is not supported by the public MP4 resolver. Version is visible on home. Real-device search and playback remain to be tested.
+
+## v2.2 native selected-source search and download corrections
+Torrent search no longer redirects to web directories or silently substitutes unrelated indexes. It queries configured authorized Torznab endpoints natively and reports source-specific failures. No new index adapters are bundled. Download-only jobs move the verified file to the private library without a second full copy; no Wi-Fi requirement for downloading, loopback relay for local playback. Casting still requires a LAN connection; if the relay was started in loopback mode, restart it after joining Wi-Fi. Existing X v2.1 routing tests retained. Real-device end-to-end tests pending.
