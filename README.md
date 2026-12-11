@@ -3,3 +3,6 @@ Android casting app with Google Cast, local media relay, browser media detection
 
 ## v1.3 Direct X Cast
 Public-post resolver and LAN MP4 proxy adapted from [XCast](https://github.com/LinkofHyrule89/XCast) (MIT; included license). Share or paste a public X post, choose a quality and cast. No login cookies are transmitted. Third-party lookup services receive public post IDs. Private/login-only media, HLS and active broadcasts are not supported by this new direct MP4 route. Use permitted screen mirroring or browser playback instead.
+
+## v1.4 Torrent Cast (experimental)
+Search Internet Archive items with Creative Commons license metadata, or import magnet and .torrent files for media you are authorized to share. The libtorrent4j engine prioritizes the selected media and serves verified pieces through the token-scoped HTTP relay. Playback uses Android VideoView or Google Cast / experimental Roku receiver. Peers can see your IP and receive uploaded pieces. Temporary data is cleared when stopped. See included license notices. Physical-device validation is required.
