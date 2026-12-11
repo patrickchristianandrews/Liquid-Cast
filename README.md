@@ -15,3 +15,6 @@ Removes TMDB credentials, including any previously stored token. Uses the public
 
 ## v1.7 Cinema search & refreshed interface
 Parallel source search with Internet Archive and Wikimedia Commons, optional user-provided keyless HTTPS Torznab endpoints, source failures and deduplication, direct media vs peer-dependent torrent options. Archive file availability is checked on request; not every catalog item publishes playable media. No all-torrents guarantee or unauthorized index bundle. Design references [TorrentSearch](https://github.com/prajwalch/TorrentSearch) (MIT); independent Java implementation with existing libtorrent4j. Rounded global controls, feature tiles, persistent bottom navigation, playback cleanup. Android only; device verification required.
+
+## v1.8 Torrent web discovery and import
+Adds explicit TorrentSeeker web search and FMHY reference directory in Cinema, including title and episode shortcuts. These are browser links, not scraped or API-indexed native results; no direct indexing adapters for third-party sites added. Supports user-initiated magnet links from the in-app browser, Android magnet intents, and shared .torrent content files; unified Stream/Cast/Download action picker. No account is required by Liquid Cast, and third-party site behavior is independent. Authorized sharing only. No claim of instant torrent playback.
