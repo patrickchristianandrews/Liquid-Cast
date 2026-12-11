@@ -6,3 +6,6 @@ Public-post resolver and LAN MP4 proxy adapted from [XCast](https://github.com/L
 
 ## v1.4 Torrent Cast (experimental)
 Search Internet Archive items with Creative Commons license metadata, or import magnet and .torrent files for media you are authorized to share. The libtorrent4j engine prioritizes the selected media and serves verified pieces through the token-scoped HTTP relay. Playback uses Android VideoView or Google Cast / experimental Roku receiver. Peers can see your IP and receive uploaded pieces. Temporary data is cleared when stopped. See included license notices. Physical-device validation is required.
+
+## v1.5 Liquid Cinema
+Title-first movie/TV discovery; country-specific streaming-service catalog via TMDB/JustWatch with user-supplied API Read Access Token. Provider listings are metadata, not playback authorization. Browse pages, search within service, show seasons and episodes. Open-license Internet Archive torrent search and user imports use existing engine; downloads saved to app-private library after verified pieces complete. No unlicensed sources bundled. Phone/TV format compatibility and end-to-end playback need hardware testing.
