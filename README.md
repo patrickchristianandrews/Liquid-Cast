@@ -9,3 +9,6 @@ Search Internet Archive items with Creative Commons license metadata, or import 
 
 ## v1.5 Liquid Cinema
 Title-first movie/TV discovery; country-specific streaming-service catalog via TMDB/JustWatch with user-supplied API Read Access Token. Provider listings are metadata, not playback authorization. Browse pages, search within service, show seasons and episodes. Open-license Internet Archive torrent search and user imports use existing engine; downloads saved to app-private library after verified pieces complete. No unlicensed sources bundled. Phone/TV format compatibility and end-to-end playback need hardware testing.
+
+## v1.6 No account cinema catalog
+Removes TMDB credentials, including any previously stored token. Uses the public, undocumented JustWatch GraphQL catalog query patterns adapted from MIT-licensed simple-justwatch-js; no signup, key or user authentication. Service selection has built-in fallback choices, and public JustWatch provider pages are always available as a browser fallback. Unofficial endpoint may change or deny access; do not bypass controls. Catalog listings do not convey playback rights. Existing authorized torrent and download features are unchanged.
