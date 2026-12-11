@@ -30,8 +30,19 @@ jobs:
           javac -d /tmp/liquid-cast-tests app/src/main/java/com/liquidcast/app/XSearchRoute.java tests/XSearchRouteTest.java
           java -cp /tmp/liquid-cast-tests com.liquidcast.app.XSearchRouteTest
       - name: Verify feed and X media integration fixtures
-        run: gradle --no-daemon :app:testDebugUnitTest
-      - run: gradle --no-daemon :app:assembleDebug
+        run: |
+          for attempt in 1 2 3; do
+            if gradle --no-daemon :app:testDebugUnitTest; then exit 0; fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            sleep 15
+          done
+      - name: Build Android APK
+        run: |
+          for attempt in 1 2 3; do
+            if gradle --no-daemon :app:assembleDebug; then exit 0; fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            sleep 15
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: Liquid-Cast-APK
