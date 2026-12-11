@@ -18,3 +18,6 @@ Parallel source search with Internet Archive and Wikimedia Commons, optional use
 
 ## v1.8 Torrent web discovery and import
 Adds explicit TorrentSeeker web search and FMHY reference directory in Cinema, including title and episode shortcuts. These are browser links, not scraped or API-indexed native results; no direct indexing adapters for third-party sites added. Supports user-initiated magnet links from the in-app browser, Android magnet intents, and shared .torrent content files; unified Stream/Cast/Download action picker. No account is required by Liquid Cast, and third-party site behavior is independent. Authorized sharing only. No claim of instant torrent playback.
+
+## v1.9 Downloads
+Dedicated My downloads page shows selected-file progress, pause/resume/cancel and completed files with local playback/cast/delete actions. Magnet/file imports offer Download movie / episode and Download completely, then cast. Files are copied only after all selected pieces verify; saved data survives cache cleanup but not uninstall. One active torrent at a time; no process-death resume or guaranteed background execution. Existing generic torrent imports are for authorized media. No new unauthorized index adapters bundled. Device and network testing pending.
