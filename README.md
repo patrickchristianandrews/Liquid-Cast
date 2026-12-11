@@ -36,3 +36,6 @@ Configured authorized Torznab feeds support both magnet and HTTPS .torrent enclo
 
 ## v2.4 Source picker
 Suggested sources list puts the optional, built-in Internet Archive connector first (not enabled automatically); existing authorized custom HTTPS Torznab endpoints can be selected/deselected, copied, tested and saved. Disabled entries remain saved for later use. Searches honor only enabled providers, no automatic fallback to unrelated sources. Requested TorrentSeeker/FMHY/1337x/YTS/EZTV/NYAA are listed for status only, not represented as supported adapters. No new unauthorized index integrations. Live source/phone testing pending.
+
+## v2.5 Simplified manual torrent workflow
+Cinema now exposes a paste-link download screen, clipboard paste, HTTPS .torrent retrieval, local torrent-file picker, completed downloads and Play/Cast actions. The six requested website homepages are reference bookmarks only, opened in the browser at the user's request; domains may change. No native scraping, automatic search or automatic import from the sites. Only use authorized content. Native source configuration is no longer required by the manual download UI. X and other features unchanged. Physical-device transfer/casting verification pending.
