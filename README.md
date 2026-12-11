@@ -1,35 +1,4 @@
-# Liquid Cast v1.1
-Android casting app with Google Cast, local media relay, browser media detection, Android system mirroring, X Live, and Live TV directory. Roku requires the separate experimental receiver. Compatible media only; protected streams may not play. Build the debug APK via GitHub Actions. Device playback is not yet verified.
-
-## v1.3 Direct X Cast
-Public-post resolver and LAN MP4 proxy adapted from [XCast](https://github.com/LinkofHyrule89/XCast) (MIT; included license). Share or paste a public X post, choose a quality and cast. No login cookies are transmitted. Third-party lookup services receive public post IDs. Private/login-only media, HLS and active broadcasts are not supported by this new direct MP4 route. Use permitted screen mirroring or browser playback instead.
-
-## v1.4 Torrent Cast (experimental)
-Search Internet Archive items with Creative Commons license metadata, or import magnet and .torrent files for media you are authorized to share. The libtorrent4j engine prioritizes the selected media and serves verified pieces through the token-scoped HTTP relay. Playback uses Android VideoView or Google Cast / experimental Roku receiver. Peers can see your IP and receive uploaded pieces. Temporary data is cleared when stopped. See included license notices. Physical-device validation is required.
-
-## v1.5 Liquid Cinema
-Title-first movie/TV discovery; country-specific streaming-service catalog via TMDB/JustWatch with user-supplied API Read Access Token. Provider listings are metadata, not playback authorization. Browse pages, search within service, show seasons and episodes. Open-license Internet Archive torrent search and user imports use existing engine; downloads saved to app-private library after verified pieces complete. No unlicensed sources bundled. Phone/TV format compatibility and end-to-end playback need hardware testing.
-
-## v1.6 No account cinema catalog
-Removes TMDB credentials, including any previously stored token. Uses the public, undocumented JustWatch GraphQL catalog query patterns adapted from MIT-licensed simple-justwatch-js; no signup, key or user authentication. Service selection has built-in fallback choices, and public JustWatch provider pages are always available as a browser fallback. Unofficial endpoint may change or deny access; do not bypass controls. Catalog listings do not convey playback rights. Existing authorized torrent and download features are unchanged.
-
-## v1.7 Cinema search & refreshed interface
-Parallel source search with Internet Archive and Wikimedia Commons, optional user-provided keyless HTTPS Torznab endpoints, source failures and deduplication, direct media vs peer-dependent torrent options. Archive file availability is checked on request; not every catalog item publishes playable media. No all-torrents guarantee or unauthorized index bundle. Design references [TorrentSearch](https://github.com/prajwalch/TorrentSearch) (MIT); independent Java implementation with existing libtorrent4j. Rounded global controls, feature tiles, persistent bottom navigation, playback cleanup. Android only; device verification required.
-
-## v1.8 Torrent web discovery and import
-Adds explicit TorrentSeeker web search and FMHY reference directory in Cinema, including title and episode shortcuts. These are browser links, not scraped or API-indexed native results; no direct indexing adapters for third-party sites added. Supports user-initiated magnet links from the in-app browser, Android magnet intents, and shared .torrent content files; unified Stream/Cast/Download action picker. No account is required by Liquid Cast, and third-party site behavior is independent. Authorized sharing only. No claim of instant torrent playback.
-
-## v1.9 Downloads
-Dedicated My downloads page shows selected-file progress, pause/resume/cancel and completed files with local playback/cast/delete actions. Magnet/file imports offer Download movie / episode and Download completely, then cast. Files are copied only after all selected pieces verify; saved data survives cache cleanup but not uninstall. One active torrent at a time; no process-death resume or guaranteed background execution. Existing generic torrent imports are for authorized media. No new unauthorized index adapters bundled. Device and network testing pending.
-
-## v2.0 X in-app browsing
-Removes Chrome/Android app handoff for X search and routes X links through a dedicated HTTPS WebView, blocking external intent schemes. User-selected public post URLs resolve through existing public MP4 lookup. Adds visible-post picker and phone playback with cast action. X may restrict web access or require its own account; live broadcasts and protected videos are not guaranteed. Official API length filtering remains optional. Device testing pending.
-
-## v2.1 X public-index discovery
-Default search is now a public web index (Google or DuckDuckGo) restricted to X status links. The dedicated in-app browser intercepts direct and recognized search redirect URLs, validates HTTPS host/path, resolves public MP4s through existing code, and never launches another app. Native X website search is separate. This does not offer a comprehensive or exact-date search of all X posts; web search can require verification, and live-only or protected content is not supported by the public MP4 resolver. Version is visible on home. Real-device search and playback remain to be tested.
-
-## v2.2 native selected-source search and download corrections
-Torrent search no longer redirects to web directories or silently substitutes unrelated indexes. It queries configured authorized Torznab endpoints natively and reports source-specific failures. No new index adapters are bundled. Download-only jobs move the verified file to the private library without a second full copy; no Wi-Fi requirement for downloading, loopback relay for local playback. Casting still requires a LAN connection; if the relay was started in loopback mode, restart it after joining Wi-Fi. Existing X v2.1 routing tests retained. Real-device end-to-end tests pending.
-
-## v2.3 native feed and public X results
-Configured authorized Torznab feeds support both magnet and HTTPS .torrent enclosures with source data and deduplication. Remote .torrent metadata is retrieved internally on explicit user action; no external app. Magnet metadata and download use the same native handle, preserving peer and tracker state. X public-index results are resolved into native playable-video cards, with duration filtering on returned metadata and an in-app web fallback; source may reject requests and coverage is incomplete. No unauthorized commercial-media index adapters or credentials are bundled. Fixture tests cover feed parsing, URL restrictions and X MP4 resolution; they do not establish real-device download or cast performance.
+# Liquid Music — preview
+Separate experimental build branch, not a change to Liquid Cast main.
+Original ProjectM core v2.3.57, local file playback and queue, direct authorized audio URL downloads, and external Spotify navigation only. Seeker and full Spotify SDK integration are NOT implemented. No DRM bypass. No background playback or device testing yet. The Android build uses an upstream AAR downloaded with checksum verification; the GitHub Actions artifact is a debug build, not production release.
+Upstream LGPL-2.1 source, build tools and licenses: https://github.com/johnneerdael/ProjectM-Android/tree/v2.3.57 . Upstream core and preset licenses apply; see upstream docs/THIRD_PARTY.md. The build artifacts include the upstream license notices. This is not an upstream-endorsed app.
