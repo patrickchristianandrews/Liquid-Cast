@@ -39,3 +39,6 @@ Suggested sources list puts the optional, built-in Internet Archive connector fi
 
 ## v2.5 Simplified manual torrent workflow
 Cinema now exposes a paste-link download screen, clipboard paste, HTTPS .torrent retrieval, local torrent-file picker, completed downloads and Play/Cast actions. The six requested website homepages are reference bookmarks only, opened in the browser at the user's request; domains may change. No native scraping, automatic search or automatic import from the sites. Only use authorized content. Native source configuration is no longer required by the manual download UI. X and other features unchanged. Physical-device transfer/casting verification pending.
+
+## v2.6 Simple torrent download and Cinema library
+Torrent screen has paste link, choose .torrent file, one Download action, existing website bookmarks, and Cinema. File selection fills the form without launching an action menu. Downloading a single media file starts automatically; multi-file torrents require media selection. Shared magnets and torrent files populate the same form. Cinema opens directly to the active download and completed local media with Play and Cast buttons; streaming-service catalogs are accessible separately. No source settings needed. One active transfer at a time. Physical-device testing remains pending.
