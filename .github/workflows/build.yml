@@ -24,6 +24,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
+      - name: Verify X link routing
+        run: |
+          mkdir -p /tmp/liquid-cast-tests
+          javac -d /tmp/liquid-cast-tests app/src/main/java/com/liquidcast/app/XSearchRoute.java tests/XSearchRouteTest.java
+          java -cp /tmp/liquid-cast-tests com.liquidcast.app.XSearchRouteTest
       - run: gradle --no-daemon :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:

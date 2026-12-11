@@ -24,3 +24,6 @@ Dedicated My downloads page shows selected-file progress, pause/resume/cancel an
 
 ## v2.0 X in-app browsing
 Removes Chrome/Android app handoff for X search and routes X links through a dedicated HTTPS WebView, blocking external intent schemes. User-selected public post URLs resolve through existing public MP4 lookup. Adds visible-post picker and phone playback with cast action. X may restrict web access or require its own account; live broadcasts and protected videos are not guaranteed. Official API length filtering remains optional. Device testing pending.
+
+## v2.1 X public-index discovery
+Default search is now a public web index (Google or DuckDuckGo) restricted to X status links. The dedicated in-app browser intercepts direct and recognized search redirect URLs, validates HTTPS host/path, resolves public MP4s through existing code, and never launches another app. Native X website search is separate. This does not offer a comprehensive or exact-date search of all X posts; web search can require verification, and live-only or protected content is not supported by the public MP4 resolver. Version is visible on home. Real-device search and playback remain to be tested.
