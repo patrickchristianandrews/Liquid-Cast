@@ -12,3 +12,6 @@ Title-first movie/TV discovery; country-specific streaming-service catalog via T
 
 ## v1.6 No account cinema catalog
 Removes TMDB credentials, including any previously stored token. Uses the public, undocumented JustWatch GraphQL catalog query patterns adapted from MIT-licensed simple-justwatch-js; no signup, key or user authentication. Service selection has built-in fallback choices, and public JustWatch provider pages are always available as a browser fallback. Unofficial endpoint may change or deny access; do not bypass controls. Catalog listings do not convey playback rights. Existing authorized torrent and download features are unchanged.
+
+## v1.7 Cinema search & refreshed interface
+Parallel source search with Internet Archive and Wikimedia Commons, optional user-provided keyless HTTPS Torznab endpoints, source failures and deduplication, direct media vs peer-dependent torrent options. Archive file availability is checked on request; not every catalog item publishes playable media. No all-torrents guarantee or unauthorized index bundle. Design references [TorrentSearch](https://github.com/prajwalch/TorrentSearch) (MIT); independent Java implementation with existing libtorrent4j. Rounded global controls, feature tiles, persistent bottom navigation, playback cleanup. Android only; device verification required.
