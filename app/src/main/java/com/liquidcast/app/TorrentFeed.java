@@ -1,0 +1,20 @@
+package com.liquidcast.app;
+import java.io.*;import java.net.*;import java.util.*;import javax.xml.parsers.*;import org.xml.sax.*;import org.xml.sax.helpers.DefaultHandler;
+/** Parses only user-configured authorized Torznab/RSS feeds. No provider credentials or index adapters are bundled. */
+final class TorrentFeed {
+ static final class Entry {String title="",magnet="",file="",page="",hash="";long size=-1;int seeds=-1,peers=-1;}
+ static boolean https(String s){try{URI u=new URI(s);return "https".equalsIgnoreCase(u.getScheme())&&u.getHost()!=null&&u.getUserInfo()==null&&u.getFragment()==null&&(u.getPort()==-1||u.getPort()==443);}catch(Exception e){return false;}}
+ static boolean magnet(String s){return s!=null&&s.length()<16000&&s.startsWith("magnet:?")&&!s.matches("(?s).*\\s.*")&&s.matches("(?i).*?(?:\\?|&)xt=urn:btih:(?:[a-f0-9]{40}|[a-z2-7]{32})(?:&.*)?");}
+ static String hash(String m){if(!magnet(m))return "";java.util.regex.Matcher h=java.util.regex.Pattern.compile("(?i)(?:\\?|&)xt=urn:btih:([a-f0-9]{40}|[a-z2-7]{32})(?:&|$)").matcher(m);return h.find()?h.group(1).toLowerCase(Locale.ROOT):"";}
+ static boolean file(String u){try{return https(u)&&new URI(u).getPath().toLowerCase(Locale.ROOT).endsWith(".torrent");}catch(Exception e){return false;}}
+ static List<Entry> parse(byte[] raw)throws Exception{
+ if(raw.length>4000000)throw new IOException("Feed too large");
+ String xml=new String(raw,java.nio.charset.StandardCharsets.UTF_8).toUpperCase(Locale.ROOT);if(xml.contains("<!DOCTYPE")||xml.contains("<!ENTITY"))throw new IOException("Unsafe XML");
+ SAXParserFactory factory=SAXParserFactory.newInstance();factory.setNamespaceAware(true);factory.setFeature("http://xml.org/sax/features/external-general-entities",false);factory.setFeature("http://xml.org/sax/features/external-parameter-entities",false);
+ ArrayList<Entry> entries=new ArrayList<>();SAXParser parser=factory.newSAXParser();parser.parse(new ByteArrayInputStream(raw),new DefaultHandler(){
+ Entry current;String field="";StringBuilder value=new StringBuilder();public InputSource resolveEntity(String publicId,String systemId)throws SAXException{throw new SAXException("External entities forbidden");}
+ public void startElement(String uri,String local,String q,Attributes at)throws SAXException{String tag=local.isEmpty()?q:local;if("error".equals(tag))throw new SAXException("Feed returned an error");if("item".equals(tag)){current=new Entry();return;}if(current==null)return;field=tag;value.setLength(0);if("enclosure".equals(tag)){String u=at.getValue("url"),type=at.getValue("type");if(magnet(u))current.magnet=u;else if(https(u)&&(file(u)||"application/x-bittorrent".equalsIgnoreCase(type)||"application/bittorrent".equalsIgnoreCase(type)))current.file=u;}if("attr".equals(tag)){String k=at.getValue("name"),v=at.getValue("value");if(k==null||v==null)return;try{switch(k){case "magneturl":if(magnet(v))current.magnet=v;break;case "infohash":if(v.matches("(?i)[a-f0-9]{40}"))current.hash=v.toLowerCase(Locale.ROOT);break;case "seeders":current.seeds=Integer.parseInt(v);break;case "peers":current.peers=Integer.parseInt(v);break;case "size":current.size=Long.parseLong(v);break;default:break;}}catch(NumberFormatException ignored){}}}
+ public void characters(char[] chars,int start,int length){if(current!=null&&value.length()<18000)value.append(chars,start,Math.min(length,18000-value.length()));}
+ public void endElement(String uri,String local,String q){String tag=local.isEmpty()?q:local;if(current==null)return;if("item".equals(tag)){if(!current.title.isEmpty()&&(!current.magnet.isEmpty()||!current.file.isEmpty())){if(current.hash.isEmpty())current.hash=hash(current.magnet);entries.add(current);}current=null;return;}if(!tag.equals(field))return;String s=value.toString().trim();switch(tag){case "title":current.title=s.substring(0,Math.min(300,s.length()));break;case "link":if(magnet(s))current.magnet=s;else if(file(s))current.file=s;else if(https(s))current.page=s;break;case "size":try{current.size=Long.parseLong(s);}catch(Exception ignored){}break;}field="";value.setLength(0);}
+ });return entries;}
+}
