@@ -15,4 +15,8 @@ public class IntegrationFixturesTest {
  JSONObject root=new JSONObject().put("data",new JSONObject().put("broadcast",new JSONObject().put("broadcast_id",id).put("state","RUNNING").put("media_key","13_123456").put("status","Public live broadcast")));XBroadcast.Broadcast b=XBroadcast.parse(id,root);assertTrue(b.live);assertEquals("13_123456",b.mediaKey);
  String url="https://prod-fastly-us-west-2.video.pscp.tv/Transcoding/v1/hls/test/master.m3u8?type=live";assertEquals(url,XBroadcast.stream(new JSONObject().put("source",new JSONObject().put("location",url))));assertFalse(XBroadcast.playlist("https://video.pscp.tv.evil.example/master.m3u8"));assertFalse(XBroadcast.playlist("https://x.com/i/live_video_stream/geoblocked/1"));
  }
+
+ @Test public void downloadJournalRetainsSourceSelectionAndPause()throws Exception{
+ DownloadJournal.Job j=new DownloadJournal.Job();j.id="12345678-1234-1234-1234-123456789abc";j.link="magnet:?xt=urn:btih:"+HASH;j.selected=2;j.paused=true;j.name="Example.mp4";j.destination="12345678-Example.mp4";DownloadJournal.Job restored=DownloadJournal.Job.from(j.json());assertEquals(j.id,restored.id);assertEquals(j.link,restored.link);assertEquals(2,restored.selected);assertTrue(restored.paused);assertEquals(j.destination,restored.destination);
+ }
 }
