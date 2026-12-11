@@ -45,6 +45,17 @@ jobs:
           git -C /tmp/seeker submodule update --init --recursive
           python3 integration/patch_seeker.py /tmp/seeker "$PWD"
           cp /tmp/seeker/LICENSE output/SEEKER-LICENSE.txt
+          # Keep the upstream library as an app reference, not a separately packed NuGet package.
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("/tmp/seeker/Seeker/Seeker.csproj")
+          s=p.read_text(encoding="utf-8-sig")
+          s=s.replace("<RuntimeIdentifiers>android-arm;android-x86;android-x64;android-arm64</RuntimeIdentifiers>", "<RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>")
+          p.write_text(s,encoding="utf-8")
+          p=Path("/tmp/seeker/Seeker/Soulseek.NET-master/src/Soulseek.csproj")
+          s=p.read_text(encoding="utf-8-sig").replace("<GeneratePackageOnBuild>true</GeneratePackageOnBuild>","<GeneratePackageOnBuild>false</GeneratePackageOnBuild>")
+          p.write_text(s,encoding="utf-8")
+          PY
           cp README.md output/
           tar -czf output/Seeker-modified-source.tar.gz --exclude=.git --exclude=projectM.aar -C /tmp/seeker .
       - name: Install .NET Android workload
@@ -53,7 +64,7 @@ jobs:
       - name: Compile real Soulseek and ProjectM app
         working-directory: /tmp/seeker
         run: |
-          dotnet publish Seeker/Seeker.csproj -c Debug -f net10.0-android36.0 -p:AndroidKeyStore=false -p:EmbedAssembliesIntoApk=true -p:AndroidPackageFormats=apk -p:RuntimeIdentifiers=android-arm64 -p:ApplicationId=com.liquidmusic.player -p:AndroidUseSharedRuntime=false
+          dotnet build Seeker/Seeker.csproj -c Debug -f net10.0-android36.0 -t:SignAndroidPackage -p:AndroidKeyStore=false -p:EmbedAssembliesIntoApk=true -p:AndroidPackageFormats=apk -p:ApplicationId=com.liquidmusic.player -p:AndroidUseSharedRuntime=false
       - name: Verify and stage APK
         run: |
           apk=$(find /tmp/seeker/Seeker/bin/Debug -name '*-Signed.apk' -print -quit)
@@ -62,7 +73,9 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose output/Liquid-Music-v0.2.apk
           unzip -l output/Liquid-Music-v0.2.apk > /tmp/apk-list
           grep 'lib/arm64-v8a/libprojectmtv.so' /tmp/apk-list
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging output/Liquid-Music-v0.2.apk | head -20
+          test -f /tmp/seeker/Seeker/bin/Debug/net10.0-android36.0/Soulseek.dll || find /tmp/seeker/Seeker/bin/Debug -name Soulseek.dll -print -quit | grep .
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging output/Liquid-Music-v0.2.apk > output/APK-BADGING.txt
+          sed -n '1,20p' output/APK-BADGING.txt
           cd output && sha256sum Liquid-Music-v0.2.apk > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
