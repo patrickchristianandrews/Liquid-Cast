@@ -21,3 +21,6 @@ Adds explicit TorrentSeeker web search and FMHY reference directory in Cinema, i
 
 ## v1.9 Downloads
 Dedicated My downloads page shows selected-file progress, pause/resume/cancel and completed files with local playback/cast/delete actions. Magnet/file imports offer Download movie / episode and Download completely, then cast. Files are copied only after all selected pieces verify; saved data survives cache cleanup but not uninstall. One active torrent at a time; no process-death resume or guaranteed background execution. Existing generic torrent imports are for authorized media. No new unauthorized index adapters bundled. Device and network testing pending.
+
+## v2.0 X in-app browsing
+Removes Chrome/Android app handoff for X search and routes X links through a dedicated HTTPS WebView, blocking external intent schemes. User-selected public post URLs resolve through existing public MP4 lookup. Adds visible-post picker and phone playback with cast action. X may restrict web access or require its own account; live broadcasts and protected videos are not guaranteed. Official API length filtering remains optional. Device testing pending.
