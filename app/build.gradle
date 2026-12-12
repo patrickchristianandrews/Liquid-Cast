@@ -1,11 +1,12 @@
-plugins { id 'com.android.application' }
+plugins { id 'com.android.application'; id 'com.chaquo.python' }
 android {
     namespace 'com.liquidcast.app'
     compileSdk 36
-    defaultConfig { applicationId 'com.liquidcast.app'; minSdk 23; targetSdk 35; versionCode 24; versionName '4.0' }
+    defaultConfig { applicationId 'com.liquidcast.app'; minSdk 24; targetSdk 35; versionCode 25; versionName '4.1'; ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' } }
     buildFeatures { aidl true }
     compileOptions { coreLibraryDesugaringEnabled true; sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
+chaquopy { defaultConfig { version = '3.10' } }
 dependencies {
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
     implementation 'com.wireguard.android:tunnel:1.0.20250531'
