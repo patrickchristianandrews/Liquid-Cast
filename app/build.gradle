@@ -32,7 +32,8 @@ dependencies {
 def nativeTestDir = layout.buildDirectory.dir('native-test/linux')
 def unpackLinuxTorrentJni = tasks.register('unpackLinuxTorrentJni', Sync) {
     from { configurations.linuxTorrentJni.collect { zipTree(it) } }
-    include '**/libtorrent4j.so'
+    // Upstream packages separate ARM and x86_64 Linux binaries in this JAR.
+    include 'lib/x86_64/libtorrent4j.so'
     eachFile { details -> details.path = details.name }
     includeEmptyDirs = false
     into nativeTestDir

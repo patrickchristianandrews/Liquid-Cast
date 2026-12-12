@@ -54,3 +54,6 @@ Download-only jobs use normal piece scheduling rather than streaming deadlines. 
 
 ### v2.9 build correction
 The native transfer test previously failed at JNI initialization. Linux JNI now resolves in its own configuration, extracts the Linux shared object, and supplies libtorrent4j.jni.path before running tests; Android runtime dependencies remain unchanged. Full test failures and reports are retained in CI. The transfer test remains required for APK compilation.
+
+### Native test architecture correction
+Select only lib/x86_64/libtorrent4j.so from the upstream multi-architecture Linux artifact for the Ubuntu x86_64 runner. Keep Android JNI packaging unchanged and retain the required transfer test.
