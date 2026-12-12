@@ -1,4 +1,4 @@
-import json, unittest
+import json, unittest, tempfile, pathlib
 from unittest.mock import patch
 import nova_runner, nova2, novaprinter
 from engines import torrentscsv, solidtorrents
@@ -23,6 +23,38 @@ class NovaTest(unittest.TestCase):
         self.assertIn("<solidtorrents>",nova_runner.capabilities())
         self.assertNotIn("archive_media",nova_runner.capabilities())
         self.assertEqual(novaprinter.anySizeToBytes("1.5 GB"),1610612736)
+    def test_plugin_store_lifecycle(self):
+        import plugin_store
+        fixture='''# VERSION: 1.0
+from novaprinter import prettyPrinter
+class fixture:
+    name="Open test plugin"
+    url="https://example.org"
+    supported_categories={"all":"", "movies":""}
+    def search(self,what,cat="all"):
+        prettyPrinter({"name":"Authorized test film","link":"magnet:?xt=urn:btih:"+"a"*40,"size":1024,"seeds":1,"leech":0,"engine_url":self.url})
+'''
+        with tempfile.TemporaryDirectory() as root:
+            try:
+                plugin_store.configure(root,"[]")
+                meta=json.loads(nova_runner.inspect(fixture))
+                self.assertEqual(meta["id"],"fixture")
+                with self.assertRaises(ValueError):
+                    nova_runner.install(fixture,"","wrong")
+                nova_runner.install(fixture,"",meta["sha256"])
+                self.assertEqual(json.loads(nova_runner.catalog())[0]["id"],"fixture")
+                self.assertEqual(len(json.loads(nova_runner.run("fixture","Authorized","movies"))),1)
+                self.assertEqual(json.loads(nova_runner.run("fixture","Authorized","music")),[])
+                new=fixture.replace("VERSION: 1.0","VERSION: 1.1").replace("Authorized test film","Updated authorized film")
+                nova_runner.install(new,"",json.loads(nova_runner.inspect(new))["sha256"])
+                self.assertEqual(json.loads(nova_runner.run("fixture","Authorized","all"))[0]["name"],"Updated authorized film")
+                nova_runner.remove("fixture")
+                self.assertEqual(json.loads(nova_runner.catalog()),[])
+                with self.assertRaises(ValueError):
+                    nova_runner.run("fixture","Authorized","all")
+            finally:
+                plugin_store._root=None
+                plugin_store._defaults={}
     def test_unapproved_plugin(self):
         for name in ("unknown","archive_media","publicdomain"):
             with self.assertRaises(ValueError):

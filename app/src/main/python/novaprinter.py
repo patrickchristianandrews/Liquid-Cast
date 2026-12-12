@@ -1,5 +1,14 @@
 """Collect qBittorrent-style prettyPrinter dictionaries without parsing stdout."""
 import threading, re
+from typing import TypedDict
+try:
+    from typing import NotRequired
+except ImportError:
+    # Python 3.10 compatibility: annotations are informational here.
+    class NotRequired:
+        def __class_getitem__(cls, item):
+            return item
+SearchResults = TypedDict("SearchResults", {"link":str,"name":str,"size":object,"seeds":int,"leech":int,"engine_url":str,"desc_link":NotRequired[str],"pub_date":NotRequired[int]})
 _state = threading.local()
 def begin():
     _state.rows = []
@@ -20,7 +29,7 @@ def prettyPrinter(item):
     if not item.get("name") or not item.get("link"):
         return
     keys = ("name", "link", "size", "seeds", "leech", "engine_url", "desc_link",
-            "archive_id", "license", "mediatype", "resolver")
+            "pub_date")
     row = {k: str(item.get(k, ""))[:16000] for k in keys}
     row["size"] = str(anySizeToBytes(item.get("size", -1)))
     rows.append(row)
