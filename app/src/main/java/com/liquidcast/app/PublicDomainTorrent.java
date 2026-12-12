@@ -1,0 +1,7 @@
+package com.liquidcast.app;
+import java.net.*;import java.io.*;import java.util.*;
+/** Only follows HTTPS redirects on the source's known domains; refuses HTML and executable payloads. */
+final class PublicDomainTorrent {
+ static boolean allowed(String address){try{URI u=new URI(address);return "https".equalsIgnoreCase(u.getScheme())&&Arrays.asList("publicdomaintorrents.info","www.publicdomaintorrents.info","publicdomaintorrents.com","www.publicdomaintorrents.com").contains(u.getHost())&&u.getUserInfo()==null&&u.getFragment()==null&&(u.getPort()==-1||u.getPort()==443);}catch(Exception e){return false;}}
+ static byte[] get(String address)throws Exception{for(int i=0;i<5;i++){if(!allowed(address))throw new IOException("Unexpected torrent host");URL u=new URL(address);HttpURLConnection c=(HttpURLConnection)u.openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(12000);c.setReadTimeout(20000);c.setRequestProperty("User-Agent","LiquidCast/4.2");try{int code=c.getResponseCode();if(code>=300&&code<400){String target=c.getHeaderField("Location");if(target==null)throw new IOException("Missing redirect");address=new URL(u,target).toString();continue;}if(code!=200)throw new IOException("Torrent server HTTP "+code);try(InputStream in=c.getInputStream()){byte[] b=TorrentCatalog.read(in,5000000);if(b.length<10||b[0]!='d'||b[b.length-1]!='e')throw new IOException("Server did not return torrent metadata");return b;}}finally{c.disconnect();}}throw new IOException("Too many torrent redirects");}
+}

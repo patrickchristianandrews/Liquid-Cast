@@ -13,7 +13,8 @@ def retrieve_url(url):
         raise ValueError("Unapproved source")
     opener = urllib.request.build_opener(_NoRedirect())
     with opener.open(urllib.request.Request(url, headers={"User-Agent": "LiquidCast/4.1 (open media search)"}), timeout=15) as response:
+        charset = response.headers.get_content_charset() or "utf-8"
         body = response.read(3000001)
     if len(body) > 3000000:
         raise ValueError("Response too large")
-    return body.decode("utf-8")
+    return body.decode(charset, errors="replace")

@@ -59,3 +59,11 @@ jobs:
           name: Liquid-Cast-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+  live-provider-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check real search providers and torrent metadata
+        run: PYTHONPATH=app/src/main/python python3 tests/live_nova.py

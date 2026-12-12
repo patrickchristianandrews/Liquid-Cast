@@ -1,14 +1,16 @@
 """Collect qBittorrent-style prettyPrinter dictionaries without parsing stdout."""
-_rows = []
+import threading
+_state = threading.local()
 def begin():
-    _rows.clear()
+    _state.rows = []
 def results():
-    return list(_rows)
+    return list(getattr(_state, "rows", []))
 def prettyPrinter(item):
-    if not isinstance(item, dict) or len(_rows) >= 50:
+    rows = getattr(_state, "rows", None)
+    if rows is None or not isinstance(item, dict) or len(rows) >= 50:
         return
     if not item.get("name") or not item.get("link"):
         return
     keys = ("name", "link", "size", "seeds", "leech", "engine_url", "desc_link",
             "archive_id", "license", "mediatype", "resolver")
-    _rows.append({k: str(item.get(k, ""))[:16000] for k in keys})
+    rows.append({k: str(item.get(k, ""))[:16000] for k in keys})
