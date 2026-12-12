@@ -45,6 +45,7 @@ jobs:
           git -C /tmp/seeker submodule update --init --recursive
           python3 integration/patch_seeker.py /tmp/seeker "$PWD"
           cp /tmp/seeker/LICENSE output/SEEKER-LICENSE.txt
+          cp /tmp/seeker/LICENSE output/LICENSE
           # Keep the upstream library as an app reference, not a separately packed NuGet package.
           python3 - <<'PY'
           from pathlib import Path
@@ -69,16 +70,18 @@ jobs:
         run: |
           apk=$(find /tmp/seeker/Seeker/bin/Debug -name '*-Signed.apk' -print -quit)
           test -n "$apk"
-          cp "$apk" output/Liquid-Music-v0.2.apk
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose output/Liquid-Music-v0.2.apk
-          unzip -l output/Liquid-Music-v0.2.apk > /tmp/apk-list
+          cp "$apk" output/Liquid-Music-v0.3.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose output/Liquid-Music-v0.3.apk
+          unzip -l output/Liquid-Music-v0.3.apk > /tmp/apk-list
+          grep -E "assets/.*(presets|textures)" /tmp/apk-list > output/PROJECTM-ASSETS.txt
+          "$ANDROID_HOME/build-tools/36.0.0/apkanalyzer" manifest application-id output/Liquid-Music-v0.3.apk || true
           grep 'lib/arm64-v8a/libprojectmtv.so' /tmp/apk-list
           test -f /tmp/seeker/Seeker/bin/Debug/net10.0-android36.0/Soulseek.dll || find /tmp/seeker/Seeker/bin/Debug -name Soulseek.dll -print -quit | grep .
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging output/Liquid-Music-v0.2.apk > output/APK-BADGING.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging output/Liquid-Music-v0.3.apk > output/APK-BADGING.txt
           sed -n '1,20p' output/APK-BADGING.txt
-          cd output && sha256sum Liquid-Music-v0.2.apk > SHA256SUMS.txt
+          cd output && sha256sum Liquid-Music-v0.3.apk > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Liquid-Music-v0.2-APK
+          name: Liquid-Music-v0.3-APK
           path: output/
           if-no-files-found: error

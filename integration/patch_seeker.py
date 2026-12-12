@@ -2,37 +2,153 @@ from pathlib import Path
 import re, shutil, sys
 from xml.etree import ElementTree as ET
 src=Path(sys.argv[1]); root=Path(sys.argv[2]); proj=src/'Seeker'
-# Keep the actual upstream Soulseek implementation. Add a Java activity to its APK.
+def change(path,fn):
+    s=path.read_text(encoding='utf-8-sig')
+    t=fn(s)
+    assert t!=s, f'No changes applied: {path}'
+    path.write_text(t,encoding='utf-8')
+def replace(s,old,new):
+    assert old in s, old
+    return s.replace(old,new,1)
 java=proj/'LiquidPlayer'/'MainActivity.java'
 java.parent.mkdir(exist_ok=True)
 shutil.copyfile(root/'app/src/main/java/com/liquidmusic/player/MainActivity.java',java)
 shutil.copyfile(root/'app/libs/projectM-TV-core.aar',proj/'LiquidPlayer'/'projectM.aar')
-cs=proj/'Seeker.csproj'
-s=cs.read_text(encoding='utf-8-sig')
-s=s.replace('</Project>', '''  <ItemGroup>
+change(proj/'Seeker.csproj',lambda s:replace(s,'</Project>','''  <ItemGroup>
     <AndroidLibrary Include="LiquidPlayer/projectM.aar" Bind="false" />
     <AndroidJavaSource Include="LiquidPlayer/MainActivity.java" />
   </ItemGroup>
-</Project>''')
-cs.write_text(s,encoding='utf-8')
+</Project>'''))
 manifest=proj/'Properties'/'AndroidManifest.xml'
-s=manifest.read_text(encoding='utf-8-sig')
-s=s.replace('package="com.companyname.andriodapp1"','package="com.liquidmusic.player"').replace('android:versionCode="152"','android:versionCode="153"').replace('android:versionName="3.15.1"','android:versionName="0.2"').replace('android:label="@string/app_name"','android:label="Liquid Music"')
-s=s.replace('</application>', '<activity android:name="com.liquidmusic.player.MainActivity" android:exported="false" android:theme="@android:style/Theme.Material.NoActionBar" android:configChanges="orientation|screenSize|keyboardHidden" />\n</application>')
-s=s.replace('</manifest>','<uses-permission android:name="android.permission.RECORD_AUDIO" />\n<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n<uses-feature android:glEsVersion="0x00030000" android:required="true" />\n</manifest>')
-manifest.write_text(s,encoding='utf-8')
+def modify_manifest(s):
+    s=s.replace('package="com.companyname.andriodapp1"','package="com.liquidmusic.player"').replace('android:versionCode="152"','android:versionCode="154"').replace('android:versionName="3.15.1"','android:versionName="0.3"').replace('android:label="@string/app_name"','android:label="Liquid Music"').replace('android:icon="@mipmap/ic_launcher"','android:icon="@drawable/liquid_icon"')
+    s=replace(s,'</application>','<activity android:name="com.liquidmusic.player.MainActivity" android:exported="false" android:launchMode="singleTop" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:configChanges="orientation|screenSize|keyboardHidden" />\n</application>')
+    return replace(s,'</manifest>','<uses-permission android:name="android.permission.RECORD_AUDIO" />\n<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n<uses-feature android:glEsVersion="0x00030000" android:required="true" />\n</manifest>')
+change(manifest,modify_manifest)
+shutil.copyfile(root/'integration/liquid_icon.xml',proj/'Resources'/'drawable'/'liquid_icon.xml')
+shutil.copyfile(root/'integration/liquid_mini.xml',proj/'Resources'/'drawable'/'liquid_mini.xml')
+# Start directly in Seeker's existing home/search/transfers/browse navigation.
 main=proj/'Main'/'MainActivity.cs'
-s=main.read_text(encoding='utf-8-sig')
-assert 'MainLauncher = true' in s
-s=s.replace('MainLauncher = true','MainLauncher = false',1)
-main.write_text(s,encoding='utf-8')
-shutil.copyfile(root/'integration/LiquidHome.cs',proj/'LiquidHome.cs')
+def modify_main(s):
+    s=replace(s,' * Copyright 2021 Seeker',' * Copyright 2021 Seeker\n * Copyright 2026 Liquid Music contributors\n * Modified: integrated music navigation and persistent now-playing strip.')
+    s=replace(s,'navigation.SetOnNavigationItemSelectedListener(this);','''navigation.SetOnNavigationItemSelectedListener(this);
+            FindViewById(Resource.Id.liquid_mini).Click += (sender, args) => OpenLiquidPlayer();
+            FindViewById(Resource.Id.liquid_mini_play).Click += (sender, args) =>
+            {
+                var pref = GetSharedPreferences("liquid_music", Android.Content.FileCreationMode.Private);
+                if (pref.GetString("track", "") == "") { OpenLiquidPlayer(); return; }
+                var command = new Intent("com.liquidmusic.player.TOGGLE");
+                command.SetPackage(PackageName);
+                SendBroadcast(command);
+                new Handler(Looper.MainLooper).PostDelayed(UpdateLiquidMini, 250);
+            };''')
+    s=replace(s,'public bool OnNavigationItemSelected(IMenuItem item)\n        {','''private void OpenLiquidPlayer()
+        {
+            var i = new Intent();
+            i.SetClassName(PackageName, "com.liquidmusic.player.MainActivity");
+            StartActivity(i);
+        }
+
+        private void UpdateLiquidMini()
+        {
+            if (IsDestroyed) return;
+            var pref = GetSharedPreferences("liquid_music", Android.Content.FileCreationMode.Private);
+            var label = FindViewById<TextView>(Resource.Id.liquid_mini_title);
+            var play = FindViewById<Button>(Resource.Id.liquid_mini_play);
+            if (label != null) label.Text = pref.GetString("track", "Your music library");
+            if (play != null) play.Text = pref.GetBoolean("playing", false) ? "Ⅱ" : "▶";
+        }
+
+        protected override void OnResume()
+        {
+            base.OnResume();
+            UpdateLiquidMini();
+            var pref = GetSharedPreferences("liquid_music", Android.Content.FileCreationMode.Private);
+            var destination = pref.GetString("nav", "");
+            if (destination == "search" || destination == "downloads")
+            {
+                pref.Edit().Remove("nav").Apply();
+                pager?.SetCurrentItem(destination == "search" ? 1 : 2, false);
+            }
+        }
+
+        public bool OnNavigationItemSelected(IMenuItem item)
+        {''')
+    s=replace(s,'case Resource.Id.navigation_home:\n                    pager.SetCurrentItem(0, false);','''case Resource.Id.navigation_liquid_music:
+                    OpenLiquidPlayer();
+                    return false;
+                case Resource.Id.navigation_home:
+                    pager.SetCurrentItem(0, false);''')
+    # Upstream debug key hooks intercept volume buttons; remove them from this debug-signed preview.
+    start=s.index('        #if DEBUG\n        public override bool DispatchKeyEvent')
+    end=s.index('            return base.DispatchKeyEvent(e);',start)
+    s=s[:start]+s[start:end].split('            if (e.KeyCode')[0]+s[end:]
+    return s
+change(main,modify_main)
 tr=proj/'Transfers'/'TransfersFragment.cs'
-s=tr.read_text(encoding='utf-8-sig')
-needle='this.StartActivity(playFileIntent);'
-assert needle in s
-s=s.replace(needle,'''if (playFileIntent.Type != null && playFileIntent.Type.StartsWith("audio/", System.StringComparison.OrdinalIgnoreCase))
+def modify_transfers(s):
+    needle='this.StartActivity(playFileIntent);'
+    return replace(s,needle,'''if ((playFileIntent.Type != null && playFileIntent.Type.StartsWith("audio/", System.StringComparison.OrdinalIgnoreCase))
+                    || System.Text.RegularExpressions.Regex.IsMatch(tiPlay.FullFilename ?? "", @"\\.(mp3|flac|wav|m4a|aac|ogg|opus|aiff|wma)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
                     playFileIntent.SetClassName(this.Context.PackageName, "com.liquidmusic.player.MainActivity");
-                this.StartActivity(playFileIntent);''',1)
-tr.write_text(s,encoding='utf-8')
-print('Seeker overlay applied: real client, local music activity, internal transfer playback')
+                this.StartActivity(playFileIntent);''')
+change(tr,modify_transfers)
+layout=proj/'Resources'/'layout'/'activity_main.xml'
+def modify_layout(s):
+    s=replace(s,'android:layout_above="@id/navigation"','android:layout_above="@id/liquid_mini"')
+    return replace(s,'        <com.google.android.material.bottomnavigation.BottomNavigationView','''        <LinearLayout
+            android:id="@+id/liquid_mini"
+            android:layout_width="match_parent"
+            android:layout_height="64dp"
+            android:layout_above="@+id/navigation"
+            android:layout_marginHorizontal="10dp"
+            android:layout_marginVertical="5dp"
+            android:paddingHorizontal="12dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="@drawable/liquid_mini"
+            android:clickable="true"
+            android:focusable="true">
+            <ImageView android:layout_width="40dp" android:layout_height="40dp"
+                android:src="@drawable/liquid_icon" android:contentDescription="Liquid Music"/>
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:orientation="vertical" android:paddingStart="10dp">
+                <TextView android:id="@+id/liquid_mini_title" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1"
+                    android:text="Your music library" android:textColor="#34304B" android:textStyle="bold" android:textSize="15sp"/>
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="LIQUID  /  NOW PLAYING" android:textColor="#68617E" android:textSize="10sp"/>
+            </LinearLayout>
+            <Button android:id="@+id/liquid_mini_play" android:layout_width="52dp"
+                android:layout_height="48dp" android:text="▶" android:textColor="#34304B"
+                android:backgroundTint="#C9EEE0" android:contentDescription="Play or pause"/>
+        </LinearLayout>
+        <com.google.android.material.bottomnavigation.BottomNavigationView''')
+change(layout,modify_layout)
+change(proj/'Resources'/'menu'/'navigation_menu.xml',lambda s:replace(s,'</menu>','''    <item android:id="@+id/navigation_liquid_music"
+        android:icon="@drawable/liquid_icon" android:title="Music"/>
+</menu>'''))
+# Preserve the upstream theme system, but style the default light theme with Liquid's palette.
+themes=proj/'Resources'/'values'/'themes.xml'
+def modify_themes(s):
+    start=s.index('<style name="DefaultLight"')
+    end=s.index('</style>',start)
+    chunk=s[start:end]
+    vals={'colorSurface':'#F9F5FF','colorSurfaceLogin':'#F9F5FF','normalTextColor':'#34304B','normalTextColorNonTinted':'#34304B','cellback':'#FFFDFf','user_info_chip_background':'#E3F3EE','surface_variant1':'#E1D6FA','filterBottomSheetBackground':'#F1E9FA','pseudo_window_background_color':'#F9F5FF','cellTextColor':'#34304B','mainTextColor':'#65538F','navItemSelectedColor':'#34304B','navItemUnselectedColor':'#68617E','searchTabPillInactiveColor':'#E1D6FA','dialog_background':'#FFFFFDFF'}
+    for key,val in vals.items():
+        chunk=re.sub(r'(<item name="'+key+r'">).*?(</item>)',lambda m:m[1]+val+m[2],chunk,count=1,flags=re.S)
+    chunk+='''    <item name="appBarColor">#E1D6FA</item>
+        <item name="appBarIconColor">#34304B</item>
+        <item name="appBarTextColor">#34304B</item>
+        <item name="appBarHintColor">#68617E</item>
+        <item name="appBarOverlayTheme">@style/AppTheme.AppBarOverlay.Light</item>
+        <item name="actionModeTheme">@style/AppTheme.ActionModeOverlay.Light</item>
+        <item name="whitePurpleForNavBar">#C9EEE0</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">true</item>
+        '''
+    return s[:start]+chunk+s[end:]
+change(themes,modify_themes)
+change(proj/'Resources'/'values'/'colors.xml',lambda s:s.replace('#437eab','#7867A7').replace('#3498db','#8A75C2').replace('#1B3147','#E1D6FA').replace('#BAD3F2','#D7E8FC'))
+change(proj/'Resources'/'values'/'strings.xml',lambda s:replace(s,'<string name="app_name">Seeker</string>','<string name="app_name">Liquid Music</string>'))
+print('Liquid overlay: direct PCM, unified navigation, original Seeker source, pastel UI, custom icon')
