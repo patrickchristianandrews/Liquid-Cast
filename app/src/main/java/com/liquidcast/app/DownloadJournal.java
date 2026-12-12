@@ -2,9 +2,9 @@ package com.liquidcast.app;
 import android.content.Context;import android.util.AtomicFile;import org.json.JSONObject;import java.io.*;import java.nio.charset.StandardCharsets;import java.util.UUID;
 final class DownloadJournal {
  static final class Job {
- String id="",link="",uri="";volatile String name="",destination="",error="";volatile long expectedBytes=-1;volatile int selected=-1;volatile boolean paused=false;
- JSONObject json()throws Exception{return new JSONObject().put("id",id).put("link",link).put("uri",uri).put("name",name).put("destination",destination).put("error",error).put("selected",selected).put("expectedBytes",expectedBytes).put("paused",paused);}
- static Job from(JSONObject j)throws Exception{Job b=new Job();b.id=j.getString("id");if(!b.id.matches("[a-f0-9-]{36}"))throw new IOException("Invalid download ID");b.link=j.optString("link");b.uri=j.optString("uri");b.name=j.optString("name");b.destination=j.optString("destination");b.error=j.optString("error");b.selected=j.optInt("selected",-1);b.expectedBytes=j.optLong("expectedBytes",-1);b.paused=j.optBoolean("paused");return b;}
+ String id="",link="",uri="";volatile String name="",destination="",error="";volatile long expectedBytes=-1;volatile int selected=-1;volatile boolean paused=false,requireShield=false;
+ JSONObject json()throws Exception{return new JSONObject().put("id",id).put("link",link).put("uri",uri).put("name",name).put("destination",destination).put("error",error).put("selected",selected).put("expectedBytes",expectedBytes).put("paused",paused).put("requireShield",requireShield);}
+ static Job from(JSONObject j)throws Exception{Job b=new Job();b.id=j.getString("id");if(!b.id.matches("[a-f0-9-]{36}"))throw new IOException("Invalid download ID");b.link=j.optString("link");b.uri=j.optString("uri");b.name=j.optString("name");b.destination=j.optString("destination");b.error=j.optString("error");b.selected=j.optInt("selected",-1);b.expectedBytes=j.optLong("expectedBytes",-1);b.paused=j.optBoolean("paused");b.requireShield=j.optBoolean("requireShield",false);return b;}
  }
  static File root(Context c){return new File(c.getFilesDir(),"torrent-jobs");}
  static File dir(Context c,Job j){return new File(root(c),j.id);}
