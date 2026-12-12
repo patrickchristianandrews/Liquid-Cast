@@ -22,6 +22,10 @@ jobs:
           java -cp /tmp/liquid-signal-test com.liquidmusic.player.LiquidSignalTest
       - name: Verify H264 visual stream transport
         run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
           mkdir -p /tmp/lm-ts
           javac -d /tmp/lm-ts app/src/main/java/com/liquidmusic/player/VisualTs.java integration/VisualTsTest.java
           ffmpeg -v error -f lavfi -i color=c=blue:s=640x360:r=15 -frames:v 1 -c:v libx264 -profile:v baseline -f h264 /tmp/lm-ts/frame.h264
