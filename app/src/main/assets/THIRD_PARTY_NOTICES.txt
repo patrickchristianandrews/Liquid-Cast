@@ -23,3 +23,5 @@ SOFTWARE.
 OpenVPN for Android remote API declarations and APIVpnProfile parcelable from Arne Schwabe's Apache-2.0 licensed remoteExample at commit 406ca60e28a6a927064539c32f97a0b6839f8d3f. The separate GPL OpenVPN engine is not bundled. See OpenVPN-Remote-API-LICENSE.txt.
 
 qBittorrent Nova3 nova2.py v1.56: Fabien Devaux and contributors including Christophe Dumez; upstream commit 8446f3fd499c3289fd20c7483577886d96890159. Permissive BSD-style license in original source header; Android adaptation defers desktop multiprocessing imports. See qBittorrent-Nova3-LICENSE.txt.
+
+Original qBittorrent search plugins torrentscsv.py (Dessalines, BSD-style redistribution terms) and solidtorrents.py (nKlido, MIT-style permission), commit 6d6eb78f2f42ace9099ae3195c8d4f162da1e6b2. Original source headers retained and copied under nova-reviewed/ assets.

@@ -6,7 +6,7 @@ import json
 from urllib.parse import quote
 import novaprinter
 import nova2
-_PLUGINS = {"archive_media": "Internet Archive — open-license media", "publicdomain": "Public Domain Torrents"}
+_PLUGINS = {"torrentscsv": "torrents-csv", "solidtorrents": "Solid Torrents"}
 def plugins():
     return json.dumps(_PLUGINS)
 def capabilities():
@@ -19,6 +19,8 @@ def run(plugin, query, category):
     engine = nova2.import_engine(plugin)
     if engine is None:
         raise RuntimeError("Nova3 could not import plugin")
+    if category not in getattr(engine, "supported_categories", {}):
+        category = "all"
     cat = nova2.Category[category]
     novaprinter.begin()
     try:
@@ -27,8 +29,3 @@ def run(plugin, query, category):
         return json.dumps(novaprinter.results(), ensure_ascii=False)
     finally:
         novaprinter.begin()
-def resolve(plugin, link):
-    if plugin != "publicdomain":
-        raise ValueError("Unknown resolver")
-    from engines.publicdomain import resolve_torrent
-    return resolve_torrent(link)

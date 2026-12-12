@@ -2,7 +2,7 @@
 import urllib.request, urllib.parse
 def _allowed(url):
     u = urllib.parse.urlsplit(url)
-    return u.scheme == "https" and u.hostname in ("archive.org", "publicdomaintorrents.info", "www.publicdomaintorrents.info", "publicdomaintorrents.com", "www.publicdomaintorrents.com") and not u.username and not u.password and u.port in (None, 443)
+    return u.scheme == "https" and u.hostname in ("torrents-csv.com", "www.torrents-csv.com", "solidtorrents.to", "www.solidtorrents.to") and not u.username and not u.password and u.port in (None, 443)
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         if not _allowed(newurl):
@@ -12,7 +12,7 @@ def retrieve_url(url):
     if not _allowed(url):
         raise ValueError("Unapproved source")
     opener = urllib.request.build_opener(_NoRedirect())
-    with opener.open(urllib.request.Request(url, headers={"User-Agent": "LiquidCast/4.1 (open media search)"}), timeout=15) as response:
+    with opener.open(urllib.request.Request(url, headers={"User-Agent": "LiquidCast/4.4 (torrent search)"}), timeout=15) as response:
         charset = response.headers.get_content_charset() or "utf-8"
         body = response.read(3000001)
     if len(body) > 3000000:
