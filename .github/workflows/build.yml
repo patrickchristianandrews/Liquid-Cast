@@ -65,5 +65,12 @@ jobs:
     timeout-minutes: 4
     steps:
       - uses: actions/checkout@v4
-      - name: Check real search providers and torrent metadata
+      - name: Check real search coverage and provider health
         run: PYTHONPATH=app/src/main/python python3 tests/live_nova.py
+      - name: Upload search quality report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Liquid-Cast-Search-Quality
+          path: search-quality.json
+          if-no-files-found: warn

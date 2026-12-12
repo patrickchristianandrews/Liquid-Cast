@@ -12,6 +12,12 @@ class NovaTest(unittest.TestCase):
         self.assertTrue(rows[0]["link"].startswith("magnet:?xt=urn:btih:"))
         self.assertEqual(rows[0]["size"],"1024")
         self.assertEqual(rows[0]["seeds"],"5")
+    def test_preserves_full_provider_page(self):
+        fixture={"torrents":[{"name":"Open test film "+str(i),"size_bytes":1024,"seeders":i,"leechers":2,"infohash":format(i,"040x"),"created_unix":123} for i in range(100)]}
+        with patch.object(torrentscsv,"retrieve_url",return_value=json.dumps(fixture)):
+            rows=json.loads(nova_runner.run("torrentscsv","Open test film","all"))
+        self.assertEqual(len(rows),100)
+        self.assertEqual(len({row["link"] for row in rows}),100)
     def test_capabilities_and_size(self):
         self.assertIn("<torrentscsv>",nova_runner.capabilities())
         self.assertIn("<solidtorrents>",nova_runner.capabilities())

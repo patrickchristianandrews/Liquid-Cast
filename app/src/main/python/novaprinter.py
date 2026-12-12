@@ -15,7 +15,7 @@ def anySizeToBytes(value):
     return round(float(match.group(1)) * 1024 ** ("BKMGTPE".index(unit[0])))
 def prettyPrinter(item):
     rows = getattr(_state, "rows", None)
-    if rows is None or not isinstance(item, dict) or len(rows) >= 50:
+    if rows is None or not isinstance(item, dict) or len(rows) >= 100:
         return
     if not item.get("name") or not item.get("link"):
         return
