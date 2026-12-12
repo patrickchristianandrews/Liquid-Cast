@@ -5,7 +5,7 @@ import importlib, json, threading
 from urllib.parse import quote_plus
 import novaprinter
 _lock = threading.Lock()
-_PLUGINS = {"archive_media": "Internet Archive — open-license media"}
+_PLUGINS = {"archive_media": "Internet Archive — open-license media", "publicdomain": "Public Domain Torrents"}
 def plugins():
     return json.dumps(_PLUGINS)
 def run(plugin, query, category):
@@ -17,10 +17,16 @@ def run(plugin, query, category):
         module = importlib.import_module("engines." + plugin)
         engine = getattr(module, plugin)()
         if category not in engine.supported_categories:
-            category = "all"
+            return "[]"
         novaprinter.begin()
         try:
             engine.search(quote_plus(query.strip()), category)
             return json.dumps(novaprinter.results(), ensure_ascii=False)
         finally:
             novaprinter.begin()
+
+def resolve(plugin, link):
+    if plugin != "publicdomain":
+        raise ValueError("Unknown resolver")
+    from engines.publicdomain import resolve_torrent
+    return resolve_torrent(link)

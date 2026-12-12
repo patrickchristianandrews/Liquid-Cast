@@ -2,7 +2,7 @@
 import urllib.request, urllib.parse
 def _allowed(url):
     u = urllib.parse.urlsplit(url)
-    return u.scheme == "https" and u.hostname == "archive.org" and not u.username and not u.password and u.port in (None, 443)
+    return u.scheme == "https" and u.hostname in ("archive.org", "publicdomaintorrents.info", "www.publicdomaintorrents.info", "publicdomaintorrents.com", "www.publicdomaintorrents.com") and not u.username and not u.password and u.port in (None, 443)
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         if not _allowed(newurl):

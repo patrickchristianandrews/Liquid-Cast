@@ -10,5 +10,5 @@ def prettyPrinter(item):
     if not item.get("name") or not item.get("link"):
         return
     keys = ("name", "link", "size", "seeds", "leech", "engine_url", "desc_link",
-            "archive_id", "license", "mediatype")
+            "archive_id", "license", "mediatype", "resolver")
     _rows.append({k: str(item.get(k, ""))[:16000] for k in keys})
