@@ -66,3 +66,6 @@ Official WireGuard userspace engine, encrypted user-imported .conf, app-only rou
 
 ## v3.1 Liquid Pastel
 App-wide light theme, shared rounded controls and text styling, pastel gradient hero, home Shield feature, Cinema download action, redesigned five-tab bottom navigation, and recolored launcher art. Existing feature screens use shared components; external websites retain their own appearance. The VPN feature requires an imported profile, not a bundled free service.
+
+## v3.2 Smart Connect
+One-time installation of OpenVPN for Android is required because the OpenGate/embedded OpenVPN module is GPL and this project has no declared project-wide compatible license. Smart Connect uses the upstream Apache-2.0 remote API, HTTPS VPN Gate directory, bounded profile validation, advertised speed/latency ranking, Android permissions, and actual UUID-matched status callback. No manual profile import for Smart Connect. Provider speed, availability, P2P policy, device routing and real hardware connectivity are not verified. VPN Gate is not a no-logs service. Torrent protection remains the explicit trusted WireGuard option. No OpenGate GPL code was imported.
