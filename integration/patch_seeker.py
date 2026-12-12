@@ -13,15 +13,17 @@ def replace(s,old,new):
 java=proj/'LiquidPlayer'/'MainActivity.java'
 java.parent.mkdir(exist_ok=True)
 shutil.copyfile(root/'app/src/main/java/com/liquidmusic/player/MainActivity.java',java)
+shutil.copyfile(root/'app/src/main/java/com/liquidmusic/player/LiquidSignal.java',proj/'LiquidPlayer'/'LiquidSignal.java')
 shutil.copyfile(root/'app/libs/projectM-TV-core.aar',proj/'LiquidPlayer'/'projectM.aar')
 change(proj/'Seeker.csproj',lambda s:replace(s,'</Project>','''  <ItemGroup>
     <AndroidLibrary Include="LiquidPlayer/projectM.aar" Bind="false" />
     <AndroidJavaSource Include="LiquidPlayer/MainActivity.java" />
+    <AndroidJavaSource Include="LiquidPlayer/LiquidSignal.java" />
   </ItemGroup>
 </Project>'''))
 manifest=proj/'Properties'/'AndroidManifest.xml'
 def modify_manifest(s):
-    s=s.replace('package="com.companyname.andriodapp1"','package="com.liquidmusic.player"').replace('android:versionCode="152"','android:versionCode="155"').replace('android:versionName="3.15.1"','android:versionName="0.4"').replace('android:label="@string/app_name"','android:label="Liquid Music"').replace('android:icon="@mipmap/ic_launcher"','android:icon="@drawable/liquid_icon"')
+    s=s.replace('package="com.companyname.andriodapp1"','package="com.liquidmusic.player"').replace('android:versionCode="152"','android:versionCode="156"').replace('android:versionName="3.15.1"','android:versionName="0.5"').replace('android:label="@string/app_name"','android:label="Liquid Music"').replace('android:icon="@mipmap/ic_launcher"','android:icon="@drawable/liquid_icon"')
     s=replace(s,'</application>','<activity android:name="com.liquidmusic.player.MainActivity" android:exported="false" android:launchMode="singleTop" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:configChanges="orientation|screenSize|keyboardHidden" />\n</application>')
     s=replace(s,'</manifest>','<uses-permission android:name="android.permission.RECORD_AUDIO" />\n<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n<uses-feature android:glEsVersion="0x00030000" android:required="true" />\n</manifest>')
     return replace(s,'<application','<queries><package android:name="com.google.android.apps.chromecast.app" /></queries>\n<application')
@@ -34,6 +36,7 @@ def modify_main(s):
     s=replace(s,' * Copyright 2021 Seeker',' * Copyright 2021 Seeker\n * Copyright 2026 Liquid Music contributors\n * Modified: integrated music navigation and persistent now-playing strip.')
     s=replace(s,'navigation.SetOnNavigationItemSelectedListener(this);','''navigation.SetOnNavigationItemSelectedListener(this);
             FindViewById(Resource.Id.liquid_mini).Click += (sender, args) => OpenLiquidPlayer();
+            FindViewById(Resource.Id.liquid_mini_cast).Click += (sender, args) => { var i = new Intent(); i.SetClassName(PackageName, "com.liquidmusic.player.MainActivity"); i.PutExtra("cast_visuals", true); StartActivity(i); };
             FindViewById(Resource.Id.liquid_mini_play).Click += (sender, args) =>
             {
                 var pref = GetSharedPreferences("liquid_music", Android.Content.FileCreationMode.Private);
@@ -120,7 +123,7 @@ def modify_layout(s):
                 <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:text="LIQUID  /  NOW PLAYING" android:textColor="#68617E" android:textSize="10sp"/>
             </LinearLayout>
-            <Button android:id="@+id/liquid_mini_play" android:layout_width="52dp"
+            <Button android:id="@+id/liquid_mini_cast" android:layout_width="58dp" android:layout_height="48dp" android:text="Cast" android:textColor="#34304B" android:backgroundTint="#D7E8FC" android:contentDescription="Cast live visuals"/>\n            <Button android:id="@+id/liquid_mini_play" android:layout_width="52dp"
                 android:layout_height="48dp" android:text="▶" android:textColor="#34304B"
                 android:backgroundTint="#C9EEE0" android:contentDescription="Play or pause"/>
         </LinearLayout>
