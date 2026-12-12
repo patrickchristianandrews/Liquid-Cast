@@ -63,3 +63,6 @@ Five review roles (Android lifecycle, downloader, media/casting, UX, QA) audited
 
 ## Liquid Shield
 Official WireGuard userspace engine, encrypted user-imported .conf, app-only routing, Android VPN consent, tunnel/handshake status and opt-in guarded downloads. No public server or account bundled. Routes/DNS remain as specified by provider; casting may require compatible local routing. Observed-disconnect stop is best effort, not a kill switch. Phone testing required.
+
+## v3.1 Liquid Pastel
+App-wide light theme, shared rounded controls and text styling, pastel gradient hero, home Shield feature, Cinema download action, redesigned five-tab bottom navigation, and recolored launcher art. Existing feature screens use shared components; external websites retain their own appearance. The VPN feature requires an imported profile, not a bundled free service.
