@@ -2,7 +2,7 @@ plugins { id 'com.android.application' }
 android {
     namespace 'com.liquidcast.app'
     compileSdk 35
-    defaultConfig { applicationId 'com.liquidcast.app'; minSdk 23; targetSdk 35; versionCode 19; versionName '2.8' }
+    defaultConfig { applicationId 'com.liquidcast.app'; minSdk 23; targetSdk 35; versionCode 20; versionName '2.9' }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 dependencies {
@@ -11,6 +11,7 @@ dependencies {
     implementation 'androidx.media3:media3-ui:1.6.1'
     implementation 'org.jsoup:jsoup:1.18.3'
     testImplementation 'junit:junit:4.13.2'
+    testRuntimeOnly 'org.libtorrent4j:libtorrent4j-linux:2.1.0-39'
     testImplementation 'org.json:json:20240303'
     implementation 'org.libtorrent4j:libtorrent4j:2.1.0-39'
     runtimeOnly 'org.libtorrent4j:libtorrent4j-android-arm64:2.1.0-39'
