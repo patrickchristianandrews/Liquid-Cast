@@ -32,7 +32,7 @@ change(proj/'Seeker.csproj',lambda s:replace(s,'</Project>','''  <ItemGroup>
 </Project>'''))
 manifest=proj/'Properties'/'AndroidManifest.xml'
 def modify_manifest(s):
-    s=s.replace('package="com.companyname.andriodapp1"','package="com.liquidmusic.player"').replace('android:versionCode="152"','android:versionCode="158"').replace('android:versionName="3.15.1"','android:versionName="0.6.1"').replace('android:label="@string/app_name"','android:label="LM Pastel"').replace('android:icon="@mipmap/ic_launcher"','android:icon="@drawable/liquid_icon"')
+    s=s.replace('package="com.companyname.andriodapp1"','package="com.liquidmusic.player"').replace('android:versionCode="152"','android:versionCode="159"').replace('android:versionName="3.15.1"','android:versionName="0.6.2"').replace('android:label="@string/app_name"','android:label="LM Pastel"').replace('android:icon="@mipmap/ic_launcher"','android:icon="@drawable/liquid_icon"')
     s=replace(s,'</application>','<meta-data android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME" android:value="com.liquidmusic.player.PastelCastOptions" />\n<activity android:name="com.liquidmusic.player.MainActivity" android:exported="false" android:launchMode="singleTop" android:theme="@style/DefaultLight_Modern" android:configChanges="orientation|screenSize|keyboardHidden" />\n</application>')
     s=replace(s,'</manifest>','<uses-permission android:name="android.permission.RECORD_AUDIO" />\n<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n<uses-feature android:glEsVersion="0x00030000" android:required="true" />\n</manifest>')
     return replace(s,'<application','<queries><package android:name="com.google.android.apps.chromecast.app" /></queries>\n<application')
@@ -192,3 +192,36 @@ for project in [proj/'Seeker.csproj',src/'Common'/'Common.csproj']:
     raw=project.read_text(encoding='utf-8-sig')
     raw=raw.replace('10.0.3','10.0.16').replace('2.5.198','2.5.307')
     project.write_text(raw,encoding='utf-8')
+
+# Explicit contrast for inherited platform and Material widgets on pastel surfaces.
+def ensure_items(s,name,values):
+    a=s.index('<style name="'+name+'"'); b=s.index('</style>',a)
+    chunk=s[a:b]
+    for k,v in values.items():
+        pattern=r'(<item name="'+re.escape(k)+r'">).*?(</item>)'
+        if re.search(pattern,chunk,flags=re.S):
+            chunk=re.sub(pattern,lambda m:m[1]+v+m[2],chunk,count=1,flags=re.S)
+        else: chunk+='\n        <item name="'+k+'">'+v+'</item>'
+    return s[:a]+chunk+'\n    '+s[b:]
+contrast={'android:textColorPrimary':'#34304B','android:textColorSecondary':'#504961','android:textColorHint':'#504961','android:colorControlNormal':'#504961','colorControlNormal':'#504961','colorOnSurface':'#34304B','colorOnSurfaceVariant':'#504961','colorOnBackground':'#34304B','colorPrimary':'#65538F','colorOnPrimary':'#FFFFFF','colorSecondary':'#65538F','colorOnSecondary':'#FFFFFF','colorSecondaryContainer':'#E1D6FA','colorOnSecondaryContainer':'#34304B','colorPrimaryContainer':'#E1D6FA','colorOnPrimaryContainer':'#34304B','colorSurface':'#F9F5FF','colorSurfaceVariant':'#EDE6F4','cellTextColorSubdued':'#504961','cellTextColorMoreSubdued':'#59526A','cellTextColorVerySubdued':'#655E76','mainTextColorHintedFlair':'#65538F'}
+change(themes,lambda s:ensure_items(s,'DefaultLight',contrast))
+def input_contrast(s):
+    def update(m):
+        t=m.group(0)
+        for attr,val in [('android:textColor','#34304B'),('android:textColorHint','#504961')]:
+            if re.search(r'\b'+re.escape(attr)+r'="[^"]*"',t): t=re.sub(r'\b'+re.escape(attr)+r'="[^"]*"',attr+'="'+val+'"',t)
+            else: t=t.replace('>', ' '+attr+'="'+val+'">',1) if not t.endswith('/>') else t[:-2]+' '+attr+'="'+val+'"/>'
+        return t
+    return re.sub(r'<(?:EditText|androidx\.appcompat\.widget\.AppCompatEditText|com\.google\.android\.material\.textfield\.TextInputEditText)\b[^>]*>',update,s,flags=re.S)
+for layout_path in [proj/'Resources'/'layout'/'login_viewflipper.xml',proj/'Resources'/'layout'/'edit_text_password_dialog_content.xml']:
+    raw=layout_path.read_text(encoding='utf-8-sig')
+    changed=input_contrast(raw)
+    ET.fromstring(changed)
+    layout_path.write_text(changed,encoding='utf-8')
+# Dialog/menu typography uses the same high contrast colors as the login form.
+def dialog_contrast(s):
+    for name in ['SeekerBottomSheetDialog','AppTheme.AppBarOverlay.Light']:
+        if '<style name="'+name+'"' in s:
+            s=ensure_items(s,name,{'android:textColorPrimary':'#34304B','android:textColorSecondary':'#504961','android:textColorHint':'#504961','colorOnSurface':'#34304B','colorOnSurfaceVariant':'#504961'})
+    return s
+change(styles,dialog_contrast)
