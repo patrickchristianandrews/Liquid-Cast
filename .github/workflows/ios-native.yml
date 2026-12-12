@@ -1,0 +1,55 @@
+name: LM Pastel native iPhone prototype
+on:
+  push:
+    branches: [lm-pastel-iphone-native]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - name: Fetch pinned native Soulseek client
+        run: |
+          git clone https://github.com/alexandreteles/AnimaSeek.git native
+          git -C native checkout --detach 4c7e8d8ca4829f7a2020ab7eeb8e4dad75007c05
+          python3 - <<'PY'
+          import plistlib
+          from pathlib import Path
+          p=Path('native/Seeker.iOS/Info.plist')
+          d=plistlib.loads(p.read_bytes())
+          d['CFBundleDisplayName']='LM Pastel'
+          p.write_bytes(plistlib.dumps(d))
+          p=Path('native/Seeker.iOS/Seeker.iOS.csproj')
+          p.write_text(p.read_text().replace('<ApplicationTitle>AnimaSeek</ApplicationTitle>','<ApplicationTitle>LM Pastel</ApplicationTitle>'))
+          PY
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.302
+      - name: Select Xcode
+        run: sudo xcode-select --switch /Applications/Xcode_26.6.app/Contents/Developer
+      - name: Install native iOS workload
+        working-directory: native
+        run: dotnet workload install ios
+      - name: Restore device runtime
+        working-directory: native
+        run: dotnet restore Seeker.iOS/Seeker.iOS.csproj --runtime ios-arm64
+      - name: Build real network client (not mock)
+        working-directory: native
+        run: dotnet build Seeker.iOS/Seeker.iOS.csproj --configuration Release --framework net10.0-ios --runtime ios-arm64 --no-restore -p:UseInterpreter=false -p:MtouchLink=Full -p:TrimmerSingleWarn=false -p:ILLinkTreatWarningsAsErrors=true -p:EnableCodeSigning=false
+      - name: Package unsigned IPA and corresponding source
+        run: |
+          app="$(find native/Seeker.iOS/bin/Release/net10.0-ios/ios-arm64 -maxdepth 1 -type d -name '*.app' -print -quit)"
+          test -n "$app"
+          mkdir -p staging/Payload dist
+          cp -R "$app" staging/Payload/
+          (cd staging && zip -qry ../dist/LM-Pastel-iOS-native-prototype-unsigned.ipa Payload)
+          tar --exclude=.git --exclude=bin --exclude=obj -czf dist/LM-Pastel-iOS-corresponding-source.tar.gz -C native .
+          cp NATIVE-IPHONE.md dist/
+          shasum -a 256 dist/*.ipa > dist/SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: LM-Pastel-iOS-native-prototype
+          path: dist/
