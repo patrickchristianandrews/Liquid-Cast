@@ -21,9 +21,10 @@ change(proj/'Seeker.csproj',lambda s:replace(s,'</Project>','''  <ItemGroup>
 </Project>'''))
 manifest=proj/'Properties'/'AndroidManifest.xml'
 def modify_manifest(s):
-    s=s.replace('package="com.companyname.andriodapp1"','package="com.liquidmusic.player"').replace('android:versionCode="152"','android:versionCode="154"').replace('android:versionName="3.15.1"','android:versionName="0.3"').replace('android:label="@string/app_name"','android:label="Liquid Music"').replace('android:icon="@mipmap/ic_launcher"','android:icon="@drawable/liquid_icon"')
+    s=s.replace('package="com.companyname.andriodapp1"','package="com.liquidmusic.player"').replace('android:versionCode="152"','android:versionCode="155"').replace('android:versionName="3.15.1"','android:versionName="0.4"').replace('android:label="@string/app_name"','android:label="Liquid Music"').replace('android:icon="@mipmap/ic_launcher"','android:icon="@drawable/liquid_icon"')
     s=replace(s,'</application>','<activity android:name="com.liquidmusic.player.MainActivity" android:exported="false" android:launchMode="singleTop" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:configChanges="orientation|screenSize|keyboardHidden" />\n</application>')
-    return replace(s,'</manifest>','<uses-permission android:name="android.permission.RECORD_AUDIO" />\n<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n<uses-feature android:glEsVersion="0x00030000" android:required="true" />\n</manifest>')
+    s=replace(s,'</manifest>','<uses-permission android:name="android.permission.RECORD_AUDIO" />\n<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n<uses-feature android:glEsVersion="0x00030000" android:required="true" />\n</manifest>')
+    return replace(s,'<application','<queries><package android:name="com.google.android.apps.chromecast.app" /></queries>\n<application')
 change(manifest,modify_manifest)
 shutil.copyfile(root/'integration/liquid_icon.xml',proj/'Resources'/'drawable'/'liquid_icon.xml')
 shutil.copyfile(root/'integration/liquid_mini.xml',proj/'Resources'/'drawable'/'liquid_mini.xml')
@@ -65,10 +66,10 @@ def modify_main(s):
             UpdateLiquidMini();
             var pref = GetSharedPreferences("liquid_music", Android.Content.FileCreationMode.Private);
             var destination = pref.GetString("nav", "");
-            if (destination == "search" || destination == "downloads")
+            if (destination == "search" || destination == "downloads" || destination == "home" || destination == "browse")
             {
                 pref.Edit().Remove("nav").Apply();
-                pager?.SetCurrentItem(destination == "search" ? 1 : 2, false);
+                pager?.SetCurrentItem(destination == "search" ? 1 : destination == "downloads" ? 2 : destination == "browse" ? 3 : 0, false);
             }
         }
 
@@ -151,4 +152,19 @@ def modify_themes(s):
 change(themes,modify_themes)
 change(proj/'Resources'/'values'/'colors.xml',lambda s:s.replace('#437eab','#7867A7').replace('#3498db','#8A75C2').replace('#1B3147','#E1D6FA').replace('#BAD3F2','#D7E8FC'))
 change(proj/'Resources'/'values'/'strings.xml',lambda s:replace(s,'<string name="app_name">Seeker</string>','<string name="app_name">Liquid Music</string>'))
-print('Liquid overlay: direct PCM, unified navigation, original Seeker source, pastel UI, custom icon')
+# Apply a coherent pastel theme across all Seeker activities, rather than reverting to legacy themes.
+themeable=proj/'Main'/'ThemeableActivity.cs'
+change(themeable,lambda s:replace(s,'UiHelpers.SetActivityTheme(this);','UiHelpers.SetActivityTheme(this);\n            SetTheme(Resource.Style.DefaultLight_Modern);'))
+# Give modern chrome and common surface attributes the same palette as the player.
+def pastel_modern(s):
+    a=s.index('<style name="DefaultLight_Modern"'); b=s.index('</style>',a)
+    chunk=s[a:b]
+    vals={'appBarColor':'#E1D6FA','appBarIconColor':'#34304B','appBarTextColor':'#34304B','appBarHintColor':'#68617E','searchBarColor':'#FFFDFf','searchBarHighlightColor':'#C9EEE0','whitePurpleForNavBar':'#C9EEE0','navItemSelectedColor':'#34304B','navItemUnselectedColor':'#68617E','filterBottomSheetBackground':'#F1E9FA','roomStatusesColor':'#D7E8FC','checkCircleSelectedColor':'#7867A7','homeBadgeColor':'#7867A7'}
+    for key,value in vals.items():
+        chunk=re.sub(r'(<item name="'+key+r'">).*?(</item>)',lambda m:m[1]+value+m[2],chunk,count=1,flags=re.S)
+    return s[:a]+chunk+s[b:]
+change(themes,pastel_modern)
+# Preserve all original menus and controls; apply consistent rounded inputs/cards.
+styles=proj/'Resources'/'values'/'styles.xml'
+change(styles,lambda s:s.replace('<item name="cornerSize">8dp</item>','<item name="cornerSize">18dp</item>').replace('<item name="cardCornerRadius">12dp</item>','<item name="cardCornerRadius">20dp</item>'))
+print('Liquid v0.4: integrated pastel chrome, library, adaptive ProjectM and Liquid Flow')
