@@ -14,16 +14,18 @@ java=proj/'LiquidPlayer'/'MainActivity.java'
 java.parent.mkdir(exist_ok=True)
 shutil.copyfile(root/'app/src/main/java/com/liquidmusic/player/MainActivity.java',java)
 shutil.copyfile(root/'app/src/main/java/com/liquidmusic/player/LiquidSignal.java',proj/'LiquidPlayer'/'LiquidSignal.java')
+shutil.copyfile(root/'app/src/main/java/com/liquidmusic/player/MusicCatalog.java',proj/'LiquidPlayer'/'MusicCatalog.java')
 shutil.copyfile(root/'app/libs/projectM-TV-core.aar',proj/'LiquidPlayer'/'projectM.aar')
 change(proj/'Seeker.csproj',lambda s:replace(s,'</Project>','''  <ItemGroup>
     <AndroidLibrary Include="LiquidPlayer/projectM.aar" Bind="false" />
     <AndroidJavaSource Include="LiquidPlayer/MainActivity.java" />
     <AndroidJavaSource Include="LiquidPlayer/LiquidSignal.java" />
+    <AndroidJavaSource Include="LiquidPlayer/MusicCatalog.java" />
   </ItemGroup>
 </Project>'''))
 manifest=proj/'Properties'/'AndroidManifest.xml'
 def modify_manifest(s):
-    s=s.replace('package="com.companyname.andriodapp1"','package="com.liquidmusic.player"').replace('android:versionCode="152"','android:versionCode="156"').replace('android:versionName="3.15.1"','android:versionName="0.5"').replace('android:label="@string/app_name"','android:label="Liquid Music"').replace('android:icon="@mipmap/ic_launcher"','android:icon="@drawable/liquid_icon"')
+    s=s.replace('package="com.companyname.andriodapp1"','package="com.liquidmusic.player"').replace('android:versionCode="152"','android:versionCode="157"').replace('android:versionName="3.15.1"','android:versionName="0.6"').replace('android:label="@string/app_name"','android:label="LM Pastel"').replace('android:icon="@mipmap/ic_launcher"','android:icon="@drawable/liquid_icon"')
     s=replace(s,'</application>','<activity android:name="com.liquidmusic.player.MainActivity" android:exported="false" android:launchMode="singleTop" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:configChanges="orientation|screenSize|keyboardHidden" />\n</application>')
     s=replace(s,'</manifest>','<uses-permission android:name="android.permission.RECORD_AUDIO" />\n<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n<uses-feature android:glEsVersion="0x00030000" android:required="true" />\n</manifest>')
     return replace(s,'<application','<queries><package android:name="com.google.android.apps.chromecast.app" /></queries>\n<application')
@@ -114,7 +116,7 @@ def modify_layout(s):
             android:clickable="true"
             android:focusable="true">
             <ImageView android:layout_width="40dp" android:layout_height="40dp"
-                android:src="@drawable/liquid_icon" android:contentDescription="Liquid Music"/>
+                android:src="@drawable/liquid_icon" android:contentDescription="LM Pastel"/>
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
                 android:layout_weight="1" android:orientation="vertical" android:paddingStart="10dp">
                 <TextView android:id="@+id/liquid_mini_title" android:layout_width="match_parent"
@@ -154,7 +156,7 @@ def modify_themes(s):
     return s[:start]+chunk+s[end:]
 change(themes,modify_themes)
 change(proj/'Resources'/'values'/'colors.xml',lambda s:s.replace('#437eab','#7867A7').replace('#3498db','#8A75C2').replace('#1B3147','#E1D6FA').replace('#BAD3F2','#D7E8FC'))
-change(proj/'Resources'/'values'/'strings.xml',lambda s:replace(s,'<string name="app_name">Seeker</string>','<string name="app_name">Liquid Music</string>'))
+change(proj/'Resources'/'values'/'strings.xml',lambda s:replace(s,'<string name="app_name">Seeker</string>','<string name="app_name">LM Pastel</string>'))
 # Apply a coherent pastel theme across all Seeker activities, rather than reverting to legacy themes.
 themeable=proj/'Main'/'ThemeableActivity.cs'
 change(themeable,lambda s:replace(s,'UiHelpers.SetActivityTheme(this);','UiHelpers.SetActivityTheme(this);\n            SetTheme(Resource.Style.DefaultLight_Modern);'))
@@ -171,3 +173,15 @@ change(themes,pastel_modern)
 styles=proj/'Resources'/'values'/'styles.xml'
 change(styles,lambda s:s.replace('<item name="cornerSize">8dp</item>','<item name="cornerSize">18dp</item>').replace('<item name="cardCornerRadius">12dp</item>','<item name="cardCornerRadius">20dp</item>'))
 print('Liquid v0.4: integrated pastel chrome, library, adaptive ProjectM and Liquid Flow')
+
+# The generated launcher activity and localized resources can override the app manifest label.
+for resource in (proj/'Resources').glob('values*/strings.xml'):
+    raw=resource.read_text(encoding='utf-8-sig')
+    updated=re.sub(r'(<string\s+name="app_name"[^>]*>)[\s\S]*?(</string>)',r'\g<1>LM Pastel\g<2>',raw)
+    if raw!=updated: resource.write_text(updated,encoding='utf-8')
+change(main,lambda s:replace(s,'[Activity(Label = "@string/app_name",','[Activity(Label = "LM Pastel", Icon = "@drawable/liquid_icon",'))
+# Patch reported package advisories while retaining the same MessagePack release line.
+for project in [proj/'Seeker.csproj',src/'Common'/'Common.csproj']:
+    raw=project.read_text(encoding='utf-8-sig')
+    raw=raw.replace('10.0.3','10.0.16').replace('2.5.198','2.5.307')
+    project.write_text(raw,encoding='utf-8')
