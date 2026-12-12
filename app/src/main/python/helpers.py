@@ -18,3 +18,8 @@ def retrieve_url(url):
     if len(body) > 3000000:
         raise ValueError("Response too large")
     return body.decode(charset, errors="replace")
+
+# Nova3 calls this at import. Android networking uses the bounded HTTPS helper;
+# a desktop SOCKS environment is not supported and must never alter sockets here.
+def enable_socks_proxy(enable):
+    return None

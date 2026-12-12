@@ -18,6 +18,7 @@ def license_value(doc):
     return ""
 class archive_media:
     name = "Internet Archive — openly licensed media"
+    version = "1.1"
     url = "https://archive.org"
     supported_categories = {"all": "(mediatype:movies OR mediatype:audio)", "movies": "mediatype:movies", "music": "mediatype:audio"}
     def search(self, what, cat="all"):

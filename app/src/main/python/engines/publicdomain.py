@@ -1,6 +1,6 @@
 """Independent qBittorrent-format plugin for the Public Domain Torrents catalog."""
 from html.parser import HTMLParser
-from urllib.parse import urljoin, urlsplit, parse_qs, unquote_plus
+from urllib.parse import urljoin, urlsplit, urlunsplit, parse_qs, unquote_plus
 import re, unicodedata
 from helpers import retrieve_url
 from novaprinter import prettyPrinter
@@ -9,6 +9,9 @@ HOSTS = {"publicdomaintorrents.info", "www.publicdomaintorrents.info", "publicdo
 def safe_link(base, raw):
     url = urljoin(base, raw)
     p = urlsplit(url)
+    if p.scheme == "http" and p.hostname in HOSTS and p.port in (None,80) and not p.username and not p.password:
+        url = urlunsplit(("https", p.hostname, p.path, p.query, ""))
+        p = urlsplit(url)
     if p.scheme != "https" or p.hostname not in HOSTS or p.username or p.password or p.port not in (None,443) or p.fragment:
         return ""
     return url
@@ -38,6 +41,7 @@ def normalize(value):
     return " ".join(re.findall(r"\w+", unicodedata.normalize("NFKC",value).casefold()))
 class publicdomain:
     name = "Public Domain Torrents"
+    version = "1.1"
     url = BASE
     supported_categories = {"all":"ALL", "movies":"ALL"}
     def search(self, what, cat="all"):
