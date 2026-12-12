@@ -62,15 +62,27 @@ jobs:
 
   live-provider-check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 4
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - name: Check real search coverage and provider health
-        run: PYTHONPATH=app/src/main/python python3 tests/live_nova.py
-      - name: Upload search quality report
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Check native TorrentSearch live authorized-content coverage
+        env:
+          LIQUID_LIVE_SEARCH: '1'
+        run: gradle --no-daemon :app:testDebugUnitTest --tests 'com.liquidcast.app.NativeTorrentSearchTest.liveAuthorizedSearchCoverage'
+      - name: Upload native search quality report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: Liquid-Cast-Search-Quality
-          path: search-quality.json
+          path: app/build/test-results/testDebugUnitTest/
           if-no-files-found: warn

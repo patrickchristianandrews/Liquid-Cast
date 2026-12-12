@@ -1,9 +1,10 @@
-plugins { id 'com.android.application'; id 'com.chaquo.python' }
+plugins { id 'com.android.application'; id 'com.chaquo.python'; id 'org.jetbrains.kotlin.android' }
 android {
     namespace 'com.liquidcast.app'
     compileSdk 36
-    defaultConfig { applicationId 'com.liquidcast.app'; minSdk 24; targetSdk 35; versionCode 30; versionName '4.6'; ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' } }
+    defaultConfig { applicationId 'com.liquidcast.app'; minSdk 24; targetSdk 35; versionCode 31; versionName '4.7'; ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' } }
     buildFeatures { aidl true }
+    kotlinOptions { jvmTarget = '17' }
     compileOptions { coreLibraryDesugaringEnabled true; sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 chaquopy { defaultConfig { version = '3.10' } }
@@ -21,7 +22,9 @@ dependencies {
     runtimeOnly 'org.libtorrent4j:libtorrent4j-android-arm:2.1.0-39'
     runtimeOnly 'org.libtorrent4j:libtorrent4j-android-x86_64:2.1.0-39'
     implementation 'androidx.browser:browser:1.8.0'
-    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:2.1.21')
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
+    implementation 'org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1'
     implementation 'androidx.appcompat:appcompat:1.7.0'
     implementation 'androidx.mediarouter:mediarouter:1.7.0'
     implementation 'com.google.android.gms:play-services-cast-framework:21.5.0'
