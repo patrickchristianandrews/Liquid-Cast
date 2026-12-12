@@ -14,6 +14,7 @@ java=proj/'LiquidPlayer'/'MainActivity.java'
 java.parent.mkdir(exist_ok=True)
 shutil.copyfile(root/'app/src/main/java/com/liquidmusic/player/MainActivity.java',java)
 shutil.copyfile(root/'app/src/main/java/com/liquidmusic/player/LiquidSignal.java',proj/'LiquidPlayer'/'LiquidSignal.java')
+shutil.copyfile(root/'app/src/main/java/com/liquidmusic/player/MusicService.java',proj/'LiquidPlayer'/'MusicService.java')
 shutil.copyfile(root/'app/src/main/java/com/liquidmusic/player/MusicCatalog.java',proj/'LiquidPlayer'/'MusicCatalog.java')
 shutil.copyfile(root/'app/src/main/java/com/liquidmusic/player/TvOutput.java',proj/'LiquidPlayer'/'TvOutput.java')
 shutil.copyfile(root/'app/src/main/java/com/liquidmusic/player/PastelCastOptions.java',proj/'LiquidPlayer'/'PastelCastOptions.java')
@@ -23,6 +24,7 @@ change(proj/'Seeker.csproj',lambda s:replace(s,'</Project>','''  <ItemGroup>
     <AndroidLibrary Include="LiquidPlayer/projectM.aar" Bind="false" />
     <AndroidJavaSource Include="LiquidPlayer/MainActivity.java" />
     <AndroidJavaSource Include="LiquidPlayer/LiquidSignal.java" />
+    <AndroidJavaSource Include="LiquidPlayer/MusicService.java" />
     <AndroidJavaSource Include="LiquidPlayer/MusicCatalog.java" />
     <AndroidJavaSource Include="LiquidPlayer/TvOutput.java" />
     <AndroidJavaSource Include="LiquidPlayer/PastelCastOptions.java" />
@@ -32,9 +34,9 @@ change(proj/'Seeker.csproj',lambda s:replace(s,'</Project>','''  <ItemGroup>
 </Project>'''))
 manifest=proj/'Properties'/'AndroidManifest.xml'
 def modify_manifest(s):
-    s=s.replace('package="com.companyname.andriodapp1"','package="com.liquidmusic.player"').replace('android:versionCode="152"','android:versionCode="160"').replace('android:versionName="3.15.1"','android:versionName="0.6.3"').replace('android:label="@string/app_name"','android:label="LM Pastel"').replace('android:icon="@mipmap/ic_launcher"','android:icon="@drawable/liquid_icon"')
-    s=replace(s,'</application>','<meta-data android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME" android:value="com.liquidmusic.player.PastelCastOptions" />\n<activity android:name="com.liquidmusic.player.MainActivity" android:exported="false" android:launchMode="singleTop" android:theme="@style/DefaultLight_Modern" android:configChanges="orientation|screenSize|keyboardHidden" />\n</application>')
-    s=replace(s,'</manifest>','<uses-permission android:name="android.permission.RECORD_AUDIO" />\n<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n<uses-feature android:glEsVersion="0x00030000" android:required="true" />\n</manifest>')
+    s=s.replace('package="com.companyname.andriodapp1"','package="com.liquidmusic.player"').replace('android:versionCode="152"','android:versionCode="161"').replace('android:versionName="3.15.1"','android:versionName="0.6.4"').replace('android:label="@string/app_name"','android:label="LM Pastel"').replace('android:icon="@mipmap/ic_launcher"','android:icon="@drawable/liquid_icon"')
+    s=replace(s,'</application>','<meta-data android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME" android:value="com.liquidmusic.player.PastelCastOptions" />\n<activity android:name="com.liquidmusic.player.MainActivity" android:exported="false" android:launchMode="singleTop" android:theme="@style/DefaultLight_Modern" android:configChanges="orientation|screenSize|keyboardHidden" />\n<service android:name="com.liquidmusic.player.MusicService" android:exported="false" android:foregroundServiceType="mediaPlayback" />\n</application>')
+    s=replace(s,'</manifest>','<uses-permission android:name="android.permission.RECORD_AUDIO" />\n<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />\n<uses-feature android:glEsVersion="0x00030000" android:required="true" />\n</manifest>')
     return replace(s,'<application','<queries><package android:name="com.google.android.apps.chromecast.app" /></queries>\n<application')
 change(manifest,modify_manifest)
 shutil.copyfile(root/'integration/liquid_icon.xml',proj/'Resources'/'drawable'/'liquid_icon.xml')
