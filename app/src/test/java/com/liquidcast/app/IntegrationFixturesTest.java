@@ -19,4 +19,15 @@ public class IntegrationFixturesTest {
  @Test public void downloadJournalRetainsSourceSelectionAndPause()throws Exception{
  DownloadJournal.Job j=new DownloadJournal.Job();j.id="12345678-1234-1234-1234-123456789abc";j.link="magnet:?xt=urn:btih:"+HASH;j.selected=2;j.paused=true;j.name="Example.mp4";j.destination="12345678-Example.mp4";DownloadJournal.Job restored=DownloadJournal.Job.from(j.json());assertEquals(j.id,restored.id);assertEquals(j.link,restored.link);assertEquals(2,restored.selected);assertTrue(restored.paused);assertEquals(j.destination,restored.destination);
  }
+
+ @Test public void localRelaySupportsSeekingAndRejectsInvalidRanges(){
+ MediaRange full=MediaRange.parse(null,100);assertEquals(0,full.start);assertEquals(99,full.end);assertFalse(full.partial);
+ MediaRange part=MediaRange.parse("bytes=10-19",100);assertEquals(10,part.start);assertEquals(19,part.end);assertTrue(part.partial);
+ assertEquals(90,MediaRange.parse("bytes=-10",100).start);assertEquals(99,MediaRange.parse("bytes=90-",100).end);
+ assertEquals(99,MediaRange.parse("bytes=0-999",100).end);
+ for(String bad:new String[]{"bytes=100-","bytes=8-2","bytes=-0","bytes=0-1,3-4","bytes=9999999999999999999999-"})try{MediaRange.parse(bad,100);fail("Expected 416 for "+bad);}catch(IllegalArgumentException expected){}
+ }
+ @Test public void recoveredCompletionRequiresExactSize()throws Exception{
+ DownloadJournal.Job j=new DownloadJournal.Job();j.id="12345678-1234-1234-1234-123456789abc";j.expectedBytes=12;DownloadJournal.Job restored=DownloadJournal.Job.from(j.json());assertEquals(12,restored.expectedBytes);java.io.File f=java.io.File.createTempFile("liquid-completed",".mp4");try{try(java.io.RandomAccessFile out=new java.io.RandomAccessFile(f,"rw")){out.setLength(8);assertFalse(DownloadJournal.validCompleted(f,restored));out.setLength(12);assertTrue(DownloadJournal.validCompleted(f,restored));}}finally{f.delete();}
+ }
 }

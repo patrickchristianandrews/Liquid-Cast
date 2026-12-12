@@ -57,3 +57,6 @@ The native transfer test previously failed at JNI initialization. Linux JNI now 
 
 ### Native test architecture correction
 Select only lib/x86_64/libtorrent4j.so from the upstream multi-architecture Linux artifact for the Ubuntu x86_64 runner. Keep Android JNI packaging unchanged and retain the required transfer test.
+
+## v3.0 Council-style functional review
+Five review roles (Android lifecycle, downloader, media/casting, UX, QA) audited the current source and verified v2.9 build. Corrections: LAN relay rebinds when the Wi-Fi address changes and Cast waits for actual readiness; HTTP byte-range seeking and CORS preflight supported and range parsing fixture-tested; expected file size persisted and checked before recovery considers a completed destination valid; download foreground service holds a bounded renewable wake lock while active and releases it on pause/completion; notification permission requested on first explicit download. Existing source bookmarks and simple paste/choose/download Cinema flow retained. Native transfer and partial recovery test remains required. Phone/TV hardware and external source availability remain unverified.
