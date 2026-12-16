@@ -17,13 +17,13 @@ final class VisualHls {
  static final Profile[] PROFILES={
   new Profile("HD · 720p / 30 fps",1280,720,30,6000000),
   new Profile("Full HD · 1080p / 30 fps",1920,1080,30,11000000),
-  new Profile("Smooth HD · 720p / 60 fps",1280,720,60,10000000),
+  new Profile("High bitrate HD · 720p / 30 fps",1280,720,30,10000000),
   new Profile("Compatibility · 480p / 30 fps",854,480,30,3000000)
  };
  static Profile profile(int index){return PROFILES[Math.max(0,Math.min(PROFILES.length-1,index))];}
  final MainActivity activity;final Profile quality;final Object frameLock=new Object();
  final TreeMap<Integer,Segment> segments=new TreeMap<>();
- volatile boolean running=true;volatile String error;volatile long capturedFrames,lastCapture;boolean busy;
+ volatile boolean running=true;volatile String error;volatile long capturedFrames,lastCapture;long lastNativeSerial=-1;boolean busy;
  int sequence;Thread worker;Bitmap front,back;MainActivity.WaveView tvWave;
  static final class Segment{final byte[] data;final double duration;Segment(byte[] b,double d){data=b;duration=d;}}
  VisualHls(MainActivity a){
@@ -39,7 +39,7 @@ final class VisualHls {
     if(!activity.flowMode){
      if(activity.gl!=null&&!activity.visualFailed&&activity.gl.getHolder().getSurface().isValid()){
       Rect size=activity.gl.getHolder().getSurfaceFrame();
-      if(size.width()>0&&size.height()>0){
+      long serial=nl.neerdael.projectm.core.ProjectMJNI.getRenderedFrameSerial();if(size.width()>0&&size.height()>0&&serial!=lastNativeSerial){lastNativeSerial=serial;
        busy=true;PixelCopy.request(activity.gl.getHolder().getSurface(),back,result->{busy=false;if(running&&result==PixelCopy.SUCCESS)publish();},MainActivity.UI);
       }
      }
