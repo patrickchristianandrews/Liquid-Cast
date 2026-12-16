@@ -16,7 +16,7 @@ final class VisualHls {
  }
  static final Profile[] PROFILES={
   new Profile("HD · 720p / 30 fps",1280,720,30,6000000),
-  new Profile("Full HD · 1080p / 30 fps",1920,1080,30,11000000),
+  new Profile("Full HD output · 1080p / 30 fps",1920,1080,30,11000000),
   new Profile("High bitrate HD · 720p / 30 fps",1280,720,30,10000000),
   new Profile("Compatibility · 480p / 30 fps",854,480,30,3000000)
  };
