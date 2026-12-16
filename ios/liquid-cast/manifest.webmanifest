@@ -1,0 +1,26 @@
+{
+  "id": "/liquid-cast/",
+  "name": "Liquid Cast",
+  "short_name": "Liquid Cast",
+  "description": "Liquid Cast for iPhone",
+  "start_url": "/liquid-cast/",
+  "scope": "/liquid-cast/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#101329",
+  "theme_color": "#101329",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "./apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
