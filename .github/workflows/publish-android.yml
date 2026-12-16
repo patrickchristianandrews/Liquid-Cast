@@ -1,0 +1,30 @@
+name: Publish current LM Pastel Android installer
+on:
+  push:
+    branches: [lm-pastel-web-install]
+    paths: ['.github/workflows/publish-android.yml']
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: LM-Pastel-v0.7.7-APK
+          run-id: 49751338522
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: artifacts
+      - name: Verify original APK
+        run: cd artifacts && sha256sum -c SHA256SUMS.txt
+      - name: Publish stable public APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd artifacts
+          gh release view lm-pastel-current >/dev/null 2>&1 || gh release create lm-pastel-current --target f0a72348c9b9ba8f96bde8b537d5ee70276e61e8 --title 'LM Pastel Android' --notes 'Current v0.7.7 APK. Debug-signed sideload build; tested on emulator. Corresponding source and licenses included.' --latest=false
+          tar -czf LM-Pastel-v0.7.7-support.tar.gz LICENSE LICENSES SEEKER-LICENSE.txt THIRD_PARTY.md Seeker-modified-source.tar.gz receiver SHA256SUMS.txt
+          gh release upload lm-pastel-current LM-Pastel-v0.7.7.apk LM-Pastel-v0.7.7-support.tar.gz --clobber
