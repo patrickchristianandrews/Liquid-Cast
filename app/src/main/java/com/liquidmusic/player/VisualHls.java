@@ -23,7 +23,7 @@ final class VisualHls {
  static Profile profile(int index){return PROFILES[Math.max(0,Math.min(PROFILES.length-1,index))];}
  final MainActivity activity;final Profile quality;final Object frameLock=new Object();
  final TreeMap<Integer,Segment> segments=new TreeMap<>();
- volatile boolean running=true;volatile String error;volatile long capturedFrames;boolean busy;
+ volatile boolean running=true;volatile String error;volatile long capturedFrames,lastCapture;boolean busy;
  int sequence;Thread worker;Bitmap front,back;MainActivity.WaveView tvWave;
  static final class Segment{final byte[] data;final double duration;Segment(byte[] b,double d){data=b;duration=d;}}
  VisualHls(MainActivity a){
@@ -39,16 +39,16 @@ final class VisualHls {
     if(!activity.flowMode){
      if(activity.gl!=null&&!activity.visualFailed&&activity.gl.getHolder().getSurface().isValid()){
       Rect size=activity.gl.getHolder().getSurfaceFrame();
-      if(size.width()==quality.w&&size.height()==quality.h){
+      if(size.width()>0&&size.height()>0){
        busy=true;PixelCopy.request(activity.gl.getHolder().getSurface(),back,result->{busy=false;if(running&&result==PixelCopy.SUCCESS)publish();},MainActivity.UI);
       }
      }
     }else{Canvas c=new Canvas(back);c.drawColor(Color.BLACK);tvWave.draw(c);publish();}
    }catch(RuntimeException e){busy=false;}
   }
-  MainActivity.UI.postDelayed(this,Math.max(8,1000/quality.fps));
+  MainActivity.UI.postDelayed(this,Math.max(16,1000/Math.min(30,quality.fps)));
  }};
- void publish(){synchronized(frameLock){Bitmap swap=front;front=back;back=swap;capturedFrames++;}}
+ void publish(){synchronized(frameLock){Bitmap swap=front;front=back;back=swap;capturedFrames++;lastCapture=SystemClock.elapsedRealtime();}}
  void stop(){running=false;MainActivity.UI.removeCallbacks(capture);}
  synchronized boolean ready(){return segments.size()>=3;}
  synchronized byte[] segment(int n){Segment s=segments.get(n);return s==null?null:s.data;}
@@ -107,7 +107,7 @@ final class VisualHls {
      boolean key=(bi.flags&MediaCodec.BUFFER_FLAG_KEY_FRAME)!=0;long pts=Math.max(previousPts+1,bi.presentationTimeUs);previousPts=pts;
      if(key){if(first>=0&&pts>first)add(mux.finish(),(pts-first)/1000000.0);mux.begin();first=pts;data=VisualTs.join(config,VisualTs.annex(data));}else data=VisualTs.annex(data);if(first>=0)mux.video(data,pts,key);
     }
-    long now=SystemClock.elapsedRealtimeNanos();
+    if(capturedFrames>0&&activity.visible&&SystemClock.elapsedRealtime()-lastCapture>8000)throw new IllegalStateException("Visualizer capture stalled. Reconnect or choose compatibility quality.");long now=SystemClock.elapsedRealtimeNanos();
     if(capturedFrames>0&&now>=next){if(origin==0)origin=now;synchronized(frameLock){gpu.upload(front,capturedFrames);}gpu.render(now-origin);next=Math.max(next+interval,now+interval/2);}
     else if(out<0)Thread.sleep(2);
    }
