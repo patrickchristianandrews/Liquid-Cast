@@ -11,6 +11,8 @@ on:
       - '.github/workflows/build.yml'
 jobs:
   build:
+    permissions:
+      contents: write
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -59,6 +61,19 @@ jobs:
           name: Liquid-Cast-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      - name: Publish verified latest Liquid Cast APK
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk Liquid-Cast.apk
+          if gh release view android-latest >/dev/null 2>&1; then
+            gh release upload android-latest Liquid-Cast.apk --clobber
+            gh release edit android-latest --title "Liquid Cast for Android" --notes "Latest verified Android build from commit $GITHUB_SHA. Sideload build. Live casting uses a dedicated X HLS relay with direct-cast fallback; X search and Chrome sign-in improved. Physical TV playback requires device testing."
+          else
+            gh release create android-latest Liquid-Cast.apk --target "$GITHUB_SHA" --title "Liquid Cast for Android" --notes "Latest verified Android build. Sideload build."
+          fi
 
   live-provider-check:
     runs-on: ubuntu-24.04

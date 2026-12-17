@@ -9,7 +9,7 @@ public class XSearchRouteTest {
   eq(null,XSearchRoute.id("https://x.com.evil.example/news/status/1234567890123456789"));
   eq(null,XSearchRoute.id("https://x.com@evil.example/news/status/1234567890123456789"));
   if(!XSearchRoute.isSearch(XSearchRoute.search("news",false,1))||!XSearchRoute.isSearch(XSearchRoute.search("news",true,1)))throw new AssertionError("Search host");
-  System.out.println("X route tests passed");
+  eq("Abcd1234",XSearchRoute.broadcastId("https://x.com/i/broadcasts/Abcd1234"));eq("Abcd1234",XSearchRoute.broadcastId("https://www.google.com/url?q=https%3A%2F%2Fx.com%2Fi%2Fbroadcasts%2FAbcd1234"));eq(null,XSearchRoute.broadcastId("https://x.com.evil.test/i/broadcasts/Abcd1234"));eq(null,XSearchRoute.id("https://x.com/i/broadcasts/Abcd1234"));if(!XSearchRoute.query("news",2).contains("inurl:broadcasts"))throw new AssertionError("Broadcast search");System.out.println("X route tests passed");
  }
  static void eq(String wanted,String got){if(!java.util.Objects.equals(wanted,got))throw new AssertionError("Expected "+wanted+" got "+got);}
 }
