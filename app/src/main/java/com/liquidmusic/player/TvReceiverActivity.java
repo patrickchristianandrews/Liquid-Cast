@@ -1,6 +1,14 @@
 package com.liquidmusic.player;
 
 import android.app.Activity;
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -13,12 +21,16 @@ import android.view.WindowManager;
 import android.widget.*;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URL;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/** Receives the exact image produced by the phone's token-scoped local visuals endpoint. */
+/** Receives the exact image produced by the phone's token-scoped local visuals endpoint, and copies the phone's music to this TV. */
 public final class TvReceiverActivity extends Activity {
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final AtomicInteger generation=new AtomicInteger();
@@ -30,6 +42,9 @@ public final class TvReceiverActivity extends Activity {
     private volatile HttpURLConnection live;
     private volatile boolean running;
     private volatile long lastFrame;
+    private volatile boolean copying;
+    private volatile long lastNote;
+    static final String FOLDER="LM Pastel";
     private static final int LIMIT=8*1024*1024;
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     @Override public void onCreate(Bundle state){
@@ -39,10 +54,11 @@ public final class TvReceiverActivity extends Activity {
         root.addView(picture,new FrameLayout.LayoutParams(-1,-1));
         panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setGravity(Gravity.CENTER);panel.setPadding(dp(24),dp(24),dp(24),dp(24));panel.setBackgroundColor(0xfff9f5ff);
         int width=Math.min(dp(620),getResources().getDisplayMetrics().widthPixels-dp(64));FrameLayout.LayoutParams pp=new FrameLayout.LayoutParams(width,-2,Gravity.CENTER);root.addView(panel,pp);
-        TextView title=new TextView(this);title.setText("Receive phone visuals");title.setTextSize(26);title.setTextColor(0xff34304b);panel.addView(title);
-        TextView tip=new TextView(this);tip.setText("On your phone, open LM Pastel → Cast visuals → Compatible TV browser. Enter the private address shown there. Both devices must be on the same Wi-Fi.");tip.setTextColor(0xff34304b);tip.setTextSize(15);panel.addView(tip,new LinearLayout.LayoutParams(-1,-2));
+        TextView title=new TextView(this);title.setText("Receive from your phone");title.setTextSize(26);title.setTextColor(0xff34304b);panel.addView(title);
+        TextView tip=new TextView(this);tip.setText("Visuals: on your phone open LM Pastel, Cast visuals, Compatible TV browser. Music: on your phone open LM Pastel, Cast visuals, Send my music to the TV. Enter the private address shown there. Both devices must be on the same Wi-Fi.");tip.setTextColor(0xff34304b);tip.setTextSize(15);panel.addView(tip,new LinearLayout.LayoutParams(-1,-2));
         address=new EditText(this);address.setSingleLine(true);address.setHint("http://192.168…");address.setTextColor(0xff34304b);address.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);panel.addView(address,new LinearLayout.LayoutParams(-1,dp(56)));
         Button connect=new Button(this);connect.setText("Connect to phone");connect.setOnClickListener(v->connect());panel.addView(connect,new LinearLayout.LayoutParams(-1,dp(52)));
+        Button copy=new Button(this);copy.setText("Copy music from phone");copy.setOnClickListener(v->copyMusic());panel.addView(copy,new LinearLayout.LayoutParams(-1,dp(52)));
         status=new TextView(this);status.setTextColor(0xff34304b);status.setTextSize(14);panel.addView(status);
         setContentView(root);address.requestFocus();
     }
@@ -70,8 +86,43 @@ public final class TvReceiverActivity extends Activity {
             finally{if(c!=null)c.disconnect();if(live==c)live=null;}
         }
     }
+
+    private void note(String text){ui.post(()->{panel.setVisibility(View.VISIBLE);status.setText(text);});}
+    private void copyMusic(){
+        if(copying){status.setText("Already copying. Press Back to stop.");return;}
+        if(Build.VERSION.SDK_INT<29){status.setText("Copying music needs Android 10 or newer on this TV.");return;}
+        final java.net.URL base;try{base=MusicShare.baseUrl(address.getText().toString());}catch(Exception e){status.setText("Enter the complete private LM Pastel address, including the final slash.");return;}
+        stopReceiver();copying=true;status.setText("Asking your phone for its music…");
+        new Thread(()->copyAll(base),"LM-Pastel-music-copy").start();
+    }
+    private HashSet<String> existing(ContentResolver r){HashSet<String> have=new HashSet<>();Uri files=MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        try(Cursor c=r.query(files,new String[]{MediaStore.MediaColumns.DISPLAY_NAME},MediaStore.MediaColumns.RELATIVE_PATH+"=?",new String[]{Environment.DIRECTORY_MUSIC+"/"+FOLDER+"/"},null)){if(c!=null)while(c.moveToNext()){String n=c.getString(0);if(n!=null)have.add(n.toLowerCase(Locale.ROOT));}}catch(Exception ignored){}
+        return have;}
+    private boolean save(ContentResolver r,java.net.URL base,MusicShare.Song s,String name,String mime,String label,int number,int total){
+        ContentValues v=new ContentValues();v.put(MediaStore.MediaColumns.DISPLAY_NAME,name);v.put(MediaStore.MediaColumns.MIME_TYPE,mime);v.put(MediaStore.MediaColumns.RELATIVE_PATH,Environment.DIRECTORY_MUSIC+"/"+FOLDER);v.put(MediaStore.MediaColumns.IS_PENDING,1);
+        Uri item=null;try{item=r.insert(MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),v);if(item==null)return false;
+            MusicShare.Progress p=new MusicShare.Progress(){public void bytes(long done,long all){long now=android.os.SystemClock.elapsedRealtime();if(now-lastNote<400)return;lastNote=now;String pct=all>0?" · "+(done*100/all)+"%":"";note("Copying "+number+" of "+total+pct+"\n"+label);}public boolean cancelled(){return !copying;}};
+            try(OutputStream out=r.openOutputStream(item,"w")){if(out==null)throw new java.io.IOException("This TV would not save the file");MusicShare.download(base,s,out,p);}
+            ContentValues done=new ContentValues();done.put(MediaStore.MediaColumns.IS_PENDING,0);r.update(item,done,null,null);return true;
+        }catch(Exception e){if(item!=null)try{r.delete(item,null,null);}catch(Exception ignored){}return false;}}
+    private void copyAll(java.net.URL base){
+        int copied=0,already=0,skipped=0,failed=0;String problem=null;
+        try{List<MusicShare.Song> songs=MusicShare.fetchListing(base);List<String> names=MusicShare.fileNames(songs);ContentResolver r=getContentResolver();HashSet<String> have=existing(r);
+            if(songs.isEmpty())problem="Your phone shared an empty library.";
+            for(int i=0;i<songs.size()&&copying;i++){MusicShare.Song s=songs.get(i);String name=names.get(i);String mime=MusicShare.audioMime(name,s.mime);
+                if(mime==null){skipped++;continue;}if(have.contains(name.toLowerCase(Locale.ROOT))){already++;continue;}
+                String label=s.title.isEmpty()?name:(s.artist.isEmpty()?s.title:s.title+" · "+s.artist);note("Copying "+(i+1)+" of "+songs.size()+"\n"+label);
+                if(save(r,base,s,name,mime,label,i+1,songs.size())){copied++;have.add(name.toLowerCase(Locale.ROOT));}else if(copying)failed++;}
+        }catch(Exception e){problem=e.getMessage()==null?"The phone stopped answering.":e.getMessage();}
+        boolean stopped=!copying;copying=false;
+        StringBuilder m=new StringBuilder();
+        if(problem!=null&&copied==0&&already==0)m.append(problem);
+        else{m.append(stopped?"Stopped. ":"Done. ").append(copied).append(copied==1?" song copied":" songs copied");if(already>0)m.append(", ").append(already).append(" already on this TV");if(failed>0)m.append(", ").append(failed).append(" could not be copied");if(skipped>0)m.append(", ").append(skipped).append(" were not music files");m.append(".\nThey are in Music/").append(FOLDER).append(" and show up in your LM Pastel library.");if(problem!=null)m.append("\n").append(problem);}
+        final String done=m.toString();ui.post(()->{panel.setVisibility(View.VISIBLE);status.setText(done);askForMusicAccess();});
+    }
+    private void askForMusicAccess(){String perm=Build.VERSION.SDK_INT>=33?android.Manifest.permission.READ_MEDIA_AUDIO:android.Manifest.permission.READ_EXTERNAL_STORAGE;if(checkSelfPermission(perm)!=PackageManager.PERMISSION_GRANTED)try{requestPermissions(new String[]{perm},43);}catch(Exception ignored){}}
     private void stopReceiver(){running=false;generation.incrementAndGet();HttpURLConnection c=live;if(c!=null)c.disconnect();live=null;}
     @Override protected void onPause(){stopReceiver();panel.setVisibility(View.VISIBLE);status.setText("Reconnect to resume visuals.");super.onPause();}
-    @Override protected void onDestroy(){stopReceiver();super.onDestroy();}
-    @Override public void onBackPressed(){if(panel.getVisibility()==View.GONE){stopReceiver();panel.setVisibility(View.VISIBLE);status.setText("Disconnected.");}else super.onBackPressed();}
+    @Override protected void onDestroy(){copying=false;stopReceiver();super.onDestroy();}
+    @Override public void onBackPressed(){if(copying){copying=false;status.setText("Stopping…");return;}if(panel.getVisibility()==View.GONE){stopReceiver();panel.setVisibility(View.VISIBLE);status.setText("Disconnected.");}else super.onBackPressed();}
 }
