@@ -1,7 +1,7 @@
-name: Liquid Music combined APK
+name: LM Pastel Google TV APK
 on:
   push:
-    branches: [liquid-music-build]
+    branches: [lm-pastel-google-tv]
   workflow_dispatch:
 permissions:
   contents: write
@@ -74,7 +74,7 @@ jobs:
           from pathlib import Path
           p=Path("/tmp/seeker/Seeker/Seeker.csproj")
           s=p.read_text(encoding="utf-8-sig")
-          s=s.replace("<RuntimeIdentifiers>android-arm;android-x86;android-x64;android-arm64</RuntimeIdentifiers>", "<RuntimeIdentifiers>android-arm64;android-x64</RuntimeIdentifiers>")
+          s=s.replace("<RuntimeIdentifiers>android-arm;android-x86;android-x64;android-arm64</RuntimeIdentifiers>", "<RuntimeIdentifiers>android-arm;android-arm64;android-x64</RuntimeIdentifiers>")
           p.write_text(s,encoding="utf-8")
           p=Path("/tmp/seeker/Seeker/Soulseek.NET-master/src/Soulseek.csproj")
           s=p.read_text(encoding="utf-8-sig").replace("<GeneratePackageOnBuild>true</GeneratePackageOnBuild>","<GeneratePackageOnBuild>false</GeneratePackageOnBuild>")
@@ -89,47 +89,50 @@ jobs:
       - name: Compile real Soulseek and ProjectM app
         working-directory: /tmp/seeker
         run: |
-          dotnet build Seeker/Seeker.csproj -c Debug -f net10.0-android36.0 -t:SignAndroidPackage -p:AndroidKeyStore=false -p:EmbedAssembliesIntoApk=true -p:AndroidPackageFormats=apk -p:ApplicationId=com.liquidmusic.player -p:AndroidUseSharedRuntime=false
+          dotnet build Seeker/Seeker.csproj -c Debug -f net10.0-android36.0 -t:SignAndroidPackage -p:AndroidKeyStore=false -p:EmbedAssembliesIntoApk=true -p:AndroidPackageFormats=apk -p:ApplicationId=com.liquidmusic.player.tv -p:AndroidUseSharedRuntime=false
       - name: Verify and stage APK
         run: |
           apk=$(find /tmp/seeker/Seeker/bin/Debug -name '*-Signed.apk' -print -quit)
           test -n "$apk"
-          cp "$apk" output/LM-Pastel-v0.7.8.apk
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose output/LM-Pastel-v0.7.8.apk
-          unzip -l output/LM-Pastel-v0.7.8.apk > /tmp/apk-list
+          cp "$apk" output/LM-Pastel-Google-TV-v0.7.8.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose output/LM-Pastel-Google-TV-v0.7.8.apk
+          unzip -l output/LM-Pastel-Google-TV-v0.7.8.apk > /tmp/apk-list
           grep -F 'assets/lm_receiver.html' /tmp/apk-list
           grep -E "assets/.*(presets|textures)" /tmp/apk-list > output/PROJECTM-ASSETS.txt
-          "$ANDROID_HOME/build-tools/36.0.0/apkanalyzer" manifest application-id output/LM-Pastel-v0.7.8.apk || true
+          "$ANDROID_HOME/build-tools/36.0.0/apkanalyzer" manifest application-id output/LM-Pastel-Google-TV-v0.7.8.apk || true
           grep 'lib/arm64-v8a/libprojectmtv.so' /tmp/apk-list
           test -f /tmp/seeker/Seeker/bin/Debug/net10.0-android36.0/Soulseek.dll || find /tmp/seeker/Seeker/bin/Debug -name Soulseek.dll -print -quit | grep .
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging output/LM-Pastel-v0.7.8.apk > output/APK-BADGING.txt
-          grep -F "application-label:'LM Pastel'" output/APK-BADGING.txt
-          grep -E "launchable-activity:.*label='LM Pastel'" output/APK-BADGING.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging output/LM-Pastel-Google-TV-v0.7.8.apk > output/APK-BADGING.txt
+          grep -F "application-label:'LM Pastel TV'" output/APK-BADGING.txt
+          grep -E "launchable-activity:.*label='LM Pastel TV'" output/APK-BADGING.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree output/LM-Pastel-Google-TV-v0.7.8.apk AndroidManifest.xml > output/TV-MANIFEST.txt
+          grep -F "android.intent.category.LEANBACK_LAUNCHER" output/TV-MANIFEST.txt
+          grep -F "android.hardware.touchscreen" output/TV-MANIFEST.txt
           sed -n '1,20p' output/APK-BADGING.txt
-          cd output && sha256sum LM-Pastel-v0.7.8.apk > SHA256SUMS.txt
+          cd output && sha256sum LM-Pastel-Google-TV-v0.7.8.apk > SHA256SUMS.txt
       - name: Enable KVM for Android launch smoke test
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Launch actual APK on Android emulator
+      - name: Launch actual APK on Android TV emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
-          target: google_apis
+          api-level: 34
+          target: android-tv
           arch: x86_64
           disable-animations: true
-          script: bash integration/smoke-launch.sh output/LM-Pastel-v0.7.8.apk
+          script: bash integration/smoke-tv.sh output/LM-Pastel-Google-TV-v0.7.8.apk
       - name: Upload launch diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: LM-Pastel-v0.7.8-launch-diagnostics
+          name: LM-Pastel-Google-TV-v0.7.8-launch-diagnostics
           path: output/launch-*.txt
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
-          name: LM-Pastel-v0.7.8-APK
+          name: LM-Pastel-Google-TV-v0.7.8-APK
           path: output/
           if-no-files-found: error
 
@@ -137,7 +140,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=lm-pastel-v0.7.8
-          tar -czf /tmp/LM-Pastel-v0.7.8-support.tar.gz -C output --exclude='*.apk' .
+          tag=lm-pastel-google-tv-v0.7.8
+          tar -czf /tmp/LM-Pastel-Google-TV-v0.7.8-support.tar.gz -C output --exclude='*.apk' .
           if gh release view "$tag" >/dev/null 2>&1; then echo "Versioned release already exists"; exit 0; fi
-          gh release create "$tag" output/LM-Pastel-v0.7.8.apk /tmp/LM-Pastel-v0.7.8-support.tar.gz --target "$GITHUB_SHA" --title "LM Pastel v0.7.8" --notes "Actual visualizer frame relay and Android screen mirroring option; physical TV validation pending."
+          gh release create "$tag" output/LM-Pastel-Google-TV-v0.7.8.apk /tmp/LM-Pastel-Google-TV-v0.7.8-support.tar.gz --target "$GITHUB_SHA" --title "LM Pastel Google TV v0.7.8" --notes "Dedicated TV launcher and remote navigation, native music player and phone visualizer receiver. Physical TV validation pending."

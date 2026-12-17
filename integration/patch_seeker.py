@@ -13,6 +13,7 @@ def replace(s,old,new):
 java=proj/'LiquidPlayer'/'MainActivity.java'
 java.parent.mkdir(exist_ok=True)
 shutil.copyfile(root/'app/src/main/java/com/liquidmusic/player/MainActivity.java',java)
+shutil.copyfile(root/'app/src/main/java/com/liquidmusic/player/TvReceiverActivity.java',proj/'LiquidPlayer'/'TvReceiverActivity.java')
 shutil.copyfile(root/'app/src/main/java/com/liquidmusic/player/LiquidSignal.java',proj/'LiquidPlayer'/'LiquidSignal.java')
 shutil.copyfile(root/'app/src/main/java/com/liquidmusic/player/MusicService.java',proj/'LiquidPlayer'/'MusicService.java')
 shutil.copyfile(root/'app/src/main/java/com/liquidmusic/player/MusicCatalog.java',proj/'LiquidPlayer'/'MusicCatalog.java')
@@ -25,6 +26,7 @@ shutil.copyfile(root/'app/libs/projectM-TV-core.aar',proj/'LiquidPlayer'/'projec
 change(proj/'Seeker.csproj',lambda s:replace(s,'</Project>','''  <ItemGroup>
     <AndroidLibrary Include="LiquidPlayer/projectM.aar" Bind="false" />
     <AndroidJavaSource Include="LiquidPlayer/MainActivity.java" />
+    <AndroidJavaSource Include="LiquidPlayer/TvReceiverActivity.java" />
     <AndroidJavaSource Include="LiquidPlayer/LiquidSignal.java" />
     <AndroidJavaSource Include="LiquidPlayer/MusicService.java" />
     <AndroidJavaSource Include="LiquidPlayer/MusicCatalog.java" />
@@ -38,15 +40,20 @@ change(proj/'Seeker.csproj',lambda s:replace(s,'</Project>','''  <ItemGroup>
 </Project>'''))
 manifest=proj/'Properties'/'AndroidManifest.xml'
 def modify_manifest(s):
-    s=s.replace('package="com.companyname.andriodapp1"','package="com.liquidmusic.player"').replace('android:versionCode="152"','android:versionCode="175"').replace('android:versionName="3.15.1"','android:versionName="0.7.8"').replace('android:label="@string/app_name"','android:label="LM Pastel"').replace('android:icon="@mipmap/ic_launcher"','android:icon="@drawable/liquid_icon"')
+    s=s.replace('package="com.companyname.andriodapp1"','package="com.liquidmusic.player.tv"').replace('android:versionCode="152"','android:versionCode="176"').replace('android:versionName="3.15.1"','android:versionName="0.7.8-tv"').replace('android:label="@string/app_name"','android:label="LM Pastel TV"').replace('android:icon="@mipmap/ic_launcher"','android:icon="@drawable/liquid_icon"')
     s=replace(s,'</application>','<meta-data android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME" android:value="com.liquidmusic.player.PastelCastOptions" />\n<activity android:name="com.liquidmusic.player.MainActivity" android:exported="false" android:launchMode="singleTop" android:theme="@style/DefaultLight_Modern" android:configChanges="orientation|screenSize|keyboardHidden" />\n<service android:name="com.liquidmusic.player.MusicService" android:exported="false" android:foregroundServiceType="mediaPlayback" />\n</application>')
     if 'android.permission.READ_MEDIA_AUDIO' not in s: s=replace(s,'</manifest>','<uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />\n</manifest>')
     if 'android.permission.READ_EXTERNAL_STORAGE' not in s: s=replace(s,'</manifest>','<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />\n</manifest>')
     s=replace(s,'</manifest>','<uses-permission android:name="android.permission.RECORD_AUDIO" />\n<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />\n<uses-feature android:glEsVersion="0x00030000" android:required="true" />\n</manifest>')
+    s=s.replace('<application ', '<application android:banner="@drawable/lm_tv_banner" android:usesCleartextTraffic="true" ')
+    s=s.replace('</application>','<activity android:name="com.liquidmusic.player.TvReceiverActivity" android:exported="false" android:screenOrientation="landscape" android:theme="@style/DefaultLight_Modern" />\n</application>')
+    s=s.replace('</manifest>','<uses-feature android:name="android.software.leanback" android:required="true" />\n<uses-feature android:name="android.hardware.touchscreen" android:required="false" />\n<uses-feature android:name="android.hardware.microphone" android:required="false" />\n</manifest>')
     return replace(s,'<application','<queries><package android:name="com.google.android.apps.chromecast.app" /></queries>\n<application')
 change(manifest,modify_manifest)
 shutil.copyfile(root/'integration/liquid_icon.xml',proj/'Resources'/'drawable'/'liquid_icon.xml')
 shutil.copyfile(root/'integration/liquid_mini.xml',proj/'Resources'/'drawable'/'liquid_mini.xml')
+(proj/'Resources'/'drawable-xhdpi').mkdir(exist_ok=True)
+shutil.copyfile(root/'integration/lm_tv_banner.png',proj/'Resources'/'drawable-xhdpi'/'lm_tv_banner.png')
 # Start directly in Seeker's existing home/search/transfers/browse navigation.
 main=proj/'Main'/'MainActivity.cs'
 def modify_main(s):
@@ -178,3 +185,11 @@ for layout_path in [proj/'Resources'/'layout'/'login_viewflipper.xml',proj/'Reso
     updated=re.sub(r'<(?:EditText|androidx\.appcompat\.widget\.AppCompatEditText|com\.google\.android\.material\.textfield\.TextInputEditText)\b[^>]*>',readable,raw,flags=re.S)
     ET.fromstring(updated)
     layout_path.write_text(updated,encoding='utf-8')
+
+# Dedicated TV launch surface in addition to the normal Android activity filter.
+source=main.read_text(encoding="utf-8")
+match=re.search(r'^    \[Activity\([^\n]+\)\]$',source,re.M)
+assert match, "main launcher attribute missing"
+line=match.group(0).replace('Label = "LM Pastel"', 'Label = "LM Pastel TV"')
+source=source[:match.start()]+line+'\n    [IntentFilter(new[] { "android.intent.action.MAIN" }, Categories = new[] { "android.intent.category.LEANBACK_LAUNCHER" })]'+source[match.end():]
+main.write_text(source,encoding="utf-8")
