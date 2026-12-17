@@ -1,0 +1,61 @@
+name: Verify staged Google TV APK
+on:
+  push:
+    branches: [lm-pastel-google-tv-verify]
+    paths: [.github/workflows/verify-tv.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: LM-Pastel-Google-TV-v0.7.8-APK
+          run-id: 49969144301
+          github-token: ${{ github.token }}
+          path: output
+      - name: Verify exact staged APK checksum and adapt TV smoke detection
+        run: |
+          cd output
+          echo 'a8619d6688c7bc864b9fbac6d686a39a47926dadea4ec6d40e6229bf1e1eca3e  LM-Pastel-Google-TV-v0.7.8.apk' | sha256sum -c -
+          cd ..
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('integration/smoke-tv.sh')
+          s=p.read_text()
+          s=s.replace("grep -Ei 'tv|television' output/TV-EMULATOR.txt", "adb shell pm list features | tee output/TV-FEATURES.txt\ngrep -F 'android.software.leanback' output/TV-FEATURES.txt")
+          p.write_text(s)
+          PY
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Launch staged APK on Android TV emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: android-tv
+          arch: x86_64
+          disable-animations: true
+          script: bash integration/smoke-tv.sh output/LM-Pastel-Google-TV-v0.7.8.apk
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LM-Pastel-Google-TV-launch-check
+          path: |
+            output/launch-*.txt
+            output/TV-*.txt
+          if-no-files-found: ignore
+      - name: Publish verified version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tar -czf /tmp/LM-Pastel-Google-TV-v0.7.8-support.tar.gz -C output --exclude='*.apk' .
+          gh release create lm-pastel-google-tv-v0.7.8 output/LM-Pastel-Google-TV-v0.7.8.apk /tmp/LM-Pastel-Google-TV-v0.7.8-support.tar.gz --target b59a962ac2932c261b91864780fc2159c771f42c --title "LM Pastel Google TV v0.7.8" --notes "Dedicated TV launcher, remote navigation and phone visualizer receiver. Emulator smoke tested; physical TV validation pending."
