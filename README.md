@@ -18,3 +18,7 @@ Native Google Cast SDK sender and custom web receiver source are included; regis
 
 ## v0.7.8 — visualizer casting repair
 Mirror phone screen uses Android Cast settings or Google Home for actual device screen mirroring (controls/notifications may also appear). The default Google Cast media receiver uses a buffered H.264 stream of actual on-phone visualizer frames, letterboxed without changing the phone composition. Liquid Flow shares its one rendered bitmap, and MilkDrop copies its actual SurfaceView buffer. The same-Wi-Fi browser receives actual JPEG frames, with no independent animation. Audio remains on the phone in visuals-only modes. Native system mirroring, HDMI/TV processing and wireless video can introduce latency; hardware TV checks remain outstanding.
+
+
+## v0.7.9: send my music to the TV
+Cast visuals > Send my music to the TV shares the songs in your LM Pastel library with LM Pastel TV over the existing token-scoped local address (songs.txt list and song/N files). Nothing is sent until you choose it, and Stop sending or Stop TV output ends it. The phone must stay on the same Wi-Fi with LM Pastel open. Physical TV validation pending.
