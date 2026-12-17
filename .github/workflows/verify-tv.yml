@@ -29,6 +29,8 @@ jobs:
           p=Path('integration/smoke-tv.sh')
           s=p.read_text()
           s=s.replace("grep -Ei 'tv|television' output/TV-EMULATOR.txt", "adb shell pm list features | tee output/TV-FEATURES.txt\ngrep -F 'android.software.leanback' output/TV-FEATURES.txt")
+          # LauncherApps starts its resolved explicit component; shell am start defaults-only otherwise.
+          s=s.replace('adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -p "$pkg"', 'adb shell am start -W -n "$(tail -1 output/TV-LAUNCHER.txt | tr -d \'\\r\')"')
           p.write_text(s)
           PY
       - name: Enable KVM
