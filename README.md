@@ -15,3 +15,6 @@ User-selected persistent SAF folder catalog with nested folders, artist/album/so
 
 ## v0.6.1 receiver transport
 Native Google Cast SDK sender and custom web receiver source are included; registration/hosting/app ID and actual device verification are mandatory. Local same-Wi-Fi visuals-only browser transport included. Roku companion channel remains outstanding. No screen-mirroring shortcut. Only normalized spectrum and style data are sent; phone keeps audio. MilkDrop presets remain local. See receiver/README.md.
+
+## v0.7.8 — visualizer casting repair
+Mirror phone screen uses Android Cast settings or Google Home for actual device screen mirroring (controls/notifications may also appear). The default Google Cast media receiver uses a buffered H.264 stream of actual on-phone visualizer frames, letterboxed without changing the phone composition. Liquid Flow shares its one rendered bitmap, and MilkDrop copies its actual SurfaceView buffer. The same-Wi-Fi browser receives actual JPEG frames, with no independent animation. Audio remains on the phone in visuals-only modes. Native system mirroring, HDMI/TV processing and wireless video can introduce latency; hardware TV checks remain outstanding.

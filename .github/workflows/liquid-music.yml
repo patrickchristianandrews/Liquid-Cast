@@ -4,7 +4,7 @@ on:
     branches: [liquid-music-build]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -32,6 +32,12 @@ jobs:
           java -cp /tmp/lm-ts com.liquidmusic.player.VisualTsTest /tmp/lm-ts/frame.h264 /tmp/lm-ts/visual.ts
           ffprobe -v error -f mpegts -select_streams v:0 -show_entries stream=codec_name,width,height -of csv=p=0 /tmp/lm-ts/visual.ts | grep 'h264,1280,720'
           ffmpeg -v error -f mpegts -i /tmp/lm-ts/visual.ts -frames:v 1 -f null -
+          ffmpeg -v error -f lavfi -i testsrc2=s=320x180:r=30 -t 4 -c:v libx264 -profile:v baseline -g 30 -keyint_min 30 -sc_threshold 0 -x264-params aud=1:repeat-headers=1 -f h264 /tmp/lm-ts/motion.h264
+          java -cp /tmp/lm-ts com.liquidmusic.player.VisualTsTest /tmp/lm-ts/motion.h264 /tmp/lm-ts/motion- animated
+          for segment in /tmp/lm-ts/motion-*.ts; do
+            ffmpeg -v error -i "$segment" -f framemd5 - | awk -F, '!/^#/ {print $6}' | sort -u > /tmp/lm-ts/unique
+            test "$(wc -l < /tmp/lm-ts/unique)" -ge 20
+          done
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.401'
@@ -88,19 +94,19 @@ jobs:
         run: |
           apk=$(find /tmp/seeker/Seeker/bin/Debug -name '*-Signed.apk' -print -quit)
           test -n "$apk"
-          cp "$apk" output/LM-Pastel-v0.7.7.apk
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose output/LM-Pastel-v0.7.7.apk
-          unzip -l output/LM-Pastel-v0.7.7.apk > /tmp/apk-list
+          cp "$apk" output/LM-Pastel-v0.7.8.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose output/LM-Pastel-v0.7.8.apk
+          unzip -l output/LM-Pastel-v0.7.8.apk > /tmp/apk-list
           grep -F 'assets/lm_receiver.html' /tmp/apk-list
           grep -E "assets/.*(presets|textures)" /tmp/apk-list > output/PROJECTM-ASSETS.txt
-          "$ANDROID_HOME/build-tools/36.0.0/apkanalyzer" manifest application-id output/LM-Pastel-v0.7.7.apk || true
+          "$ANDROID_HOME/build-tools/36.0.0/apkanalyzer" manifest application-id output/LM-Pastel-v0.7.8.apk || true
           grep 'lib/arm64-v8a/libprojectmtv.so' /tmp/apk-list
           test -f /tmp/seeker/Seeker/bin/Debug/net10.0-android36.0/Soulseek.dll || find /tmp/seeker/Seeker/bin/Debug -name Soulseek.dll -print -quit | grep .
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging output/LM-Pastel-v0.7.7.apk > output/APK-BADGING.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging output/LM-Pastel-v0.7.8.apk > output/APK-BADGING.txt
           grep -F "application-label:'LM Pastel'" output/APK-BADGING.txt
           grep -E "launchable-activity:.*label='LM Pastel'" output/APK-BADGING.txt
           sed -n '1,20p' output/APK-BADGING.txt
-          cd output && sha256sum LM-Pastel-v0.7.7.apk > SHA256SUMS.txt
+          cd output && sha256sum LM-Pastel-v0.7.8.apk > SHA256SUMS.txt
       - name: Enable KVM for Android launch smoke test
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -113,16 +119,25 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
-          script: bash integration/smoke-launch.sh output/LM-Pastel-v0.7.7.apk
+          script: bash integration/smoke-launch.sh output/LM-Pastel-v0.7.8.apk
       - name: Upload launch diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: LM-Pastel-v0.7.7-launch-diagnostics
+          name: LM-Pastel-v0.7.8-launch-diagnostics
           path: output/launch-*.txt
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
-          name: LM-Pastel-v0.7.7-APK
+          name: LM-Pastel-v0.7.8-APK
           path: output/
           if-no-files-found: error
+
+      - name: Publish versioned APK after verification
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=lm-pastel-v0.7.8
+          tar -czf /tmp/LM-Pastel-v0.7.8-support.tar.gz -C output --exclude='*.apk' .
+          if gh release view "$tag" >/dev/null 2>&1; then echo "Versioned release already exists"; exit 0; fi
+          gh release create "$tag" output/LM-Pastel-v0.7.8.apk /tmp/LM-Pastel-v0.7.8-support.tar.gz --target "$GITHUB_SHA" --title "LM Pastel v0.7.8" --notes "Actual visualizer frame relay and Android screen mirroring option; physical TV validation pending."
