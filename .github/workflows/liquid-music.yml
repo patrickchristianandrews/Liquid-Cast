@@ -49,6 +49,28 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platforms;android-36 build-tools;36.0.0'
+      - name: Verify embedded-tag library and real audio fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p app/libs output /tmp/lm-catalog-test/src/com/liquidmusic/player /tmp/lm-catalog-test/classes
+          base=https://repo.maven.apache.org/maven2/net/jthink/jaudiotagger/3.0.1
+          curl --fail --location --retry 3 "$base/jaudiotagger-3.0.1.jar" -o app/libs/jaudiotagger.jar
+          echo '68aa0fe601b05df683a843acf6f8d4793ab476f47da1ac3dab57e0b1886b0aee  app/libs/jaudiotagger.jar' | sha256sum -c -
+          curl --fail --location --retry 3 "$base/jaudiotagger-3.0.1-sources.jar" -o output/jaudiotagger-3.0.1-sources.jar
+          echo 'd9c79a145944e6bc37579403843c9da84cd81459e42c9877351802ee284f5858  output/jaudiotagger-3.0.1-sources.jar' | sha256sum -c -
+          cp integration/JAUDIOTAGGER-LICENSE.txt output/
+          printf 'package com.liquidmusic.player; class MusicCatalog { static class Track { android.net.Uri uri; String folder; } }\n' > /tmp/lm-catalog-test/src/com/liquidmusic/player/MusicCatalog.java
+          cp="$ANDROID_HOME/platforms/android-36/android.jar:app/libs/jaudiotagger.jar"
+          javac -cp "$cp" -d /tmp/lm-catalog-test/classes /tmp/lm-catalog-test/src/com/liquidmusic/player/MusicCatalog.java app/src/main/java/com/liquidmusic/player/CatalogOrganizer.java integration/CatalogOrganizerTest.java
+          for ext in mp3 flac m4a ogg aiff wma; do
+            f="/tmp/lm-catalog-test/song.$ext"
+            ffmpeg -v error -f lavfi -i sine=frequency=440:duration=1 -metadata artist='Fixture Artist' -metadata album='Fixture Album' -metadata title='Original title' "$f"
+            ffmpeg -v error -i "$f" -map 0:a:0 -f md5 - > "$f.before"
+            java -cp "/tmp/lm-catalog-test/classes:$cp" com.liquidmusic.player.CatalogOrganizerTest "$f"
+            ffmpeg -v error -i "$f" -map 0:a:0 -f md5 - > "$f.after"
+            cmp "$f.before" "$f.after"
+          done
       - name: Fetch and verify ProjectM
         shell: bash
         run: |
@@ -108,25 +130,25 @@ jobs:
         run: |
           apk=$(find /tmp/seeker/Seeker/bin/Debug -name '*-Signed.apk' -print -quit)
           test -n "$apk"
-          cp "$apk" output/LM-Pastel-Google-TV-v0.7.9.apk
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose output/LM-Pastel-Google-TV-v0.7.9.apk
-          unzip -l output/LM-Pastel-Google-TV-v0.7.9.apk > /tmp/apk-list
+          cp "$apk" output/LM-Pastel-Google-TV-v0.8.0.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose output/LM-Pastel-Google-TV-v0.8.0.apk
+          unzip -l output/LM-Pastel-Google-TV-v0.8.0.apk > /tmp/apk-list
           grep -F 'assets/lm_receiver.html' /tmp/apk-list
           grep -E "assets/.*(presets|textures)" /tmp/apk-list > output/PROJECTM-ASSETS.txt
-          "$ANDROID_HOME/build-tools/36.0.0/apkanalyzer" manifest application-id output/LM-Pastel-Google-TV-v0.7.9.apk || true
+          "$ANDROID_HOME/build-tools/36.0.0/apkanalyzer" manifest application-id output/LM-Pastel-Google-TV-v0.8.0.apk || true
           grep 'lib/arm64-v8a/libprojectmtv.so' /tmp/apk-list
           test -f /tmp/seeker/Seeker/bin/Debug/net10.0-android36.0/Soulseek.dll || find /tmp/seeker/Seeker/bin/Debug -name Soulseek.dll -print -quit | grep .
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging output/LM-Pastel-Google-TV-v0.7.9.apk > output/APK-BADGING.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging output/LM-Pastel-Google-TV-v0.8.0.apk > output/APK-BADGING.txt
           grep -F "application-label:'LM Pastel TV'" output/APK-BADGING.txt
           grep -E "launchable-activity:.*label='LM Pastel TV'" output/APK-BADGING.txt
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree output/LM-Pastel-Google-TV-v0.7.9.apk AndroidManifest.xml > output/TV-MANIFEST.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree output/LM-Pastel-Google-TV-v0.8.0.apk AndroidManifest.xml > output/TV-MANIFEST.txt
           grep -F "android.intent.category.LEANBACK_LAUNCHER" output/TV-MANIFEST.txt
           grep -F "android.hardware.touchscreen" output/TV-MANIFEST.txt
           sed -n '1,20p' output/APK-BADGING.txt
-          cd output && sha256sum LM-Pastel-Google-TV-v0.7.9.apk > SHA256SUMS.txt
+          cd output && sha256sum LM-Pastel-Google-TV-v0.8.0.apk > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: LM-Pastel-Google-TV-v0.7.9-APK
+          name: LM-Pastel-Google-TV-v0.8.0-APK
           path: output/
           if-no-files-found: error
       - name: Make TV launch test use the resolved launcher component
@@ -150,12 +172,12 @@ jobs:
           target: google-tv
           arch: x86_64
           disable-animations: true
-          script: bash integration/smoke-tv.sh output/LM-Pastel-Google-TV-v0.7.9.apk
+          script: bash integration/smoke-tv.sh output/LM-Pastel-Google-TV-v0.8.0.apk
       - name: Upload launch diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: LM-Pastel-Google-TV-v0.7.9-launch-diagnostics
+          name: LM-Pastel-Google-TV-v0.8.0-launch-diagnostics
           path: output/launch-*.txt
           if-no-files-found: ignore
 
@@ -163,7 +185,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=lm-pastel-google-tv-v0.7.9
-          tar -czf /tmp/LM-Pastel-Google-TV-v0.7.9-support.tar.gz -C output --exclude='*.apk' .
+          tag=lm-pastel-google-tv-v0.8.0
+          tar -czf /tmp/LM-Pastel-Google-TV-v0.8.0-support.tar.gz -C output --exclude='*.apk' .
           if gh release view "$tag" >/dev/null 2>&1; then echo "Versioned release already exists"; exit 0; fi
-          gh release create "$tag" output/LM-Pastel-Google-TV-v0.7.9.apk /tmp/LM-Pastel-Google-TV-v0.7.9-support.tar.gz --target "$GITHUB_SHA" --title "LM Pastel Google TV v0.7.9" --notes "Copy music from phone: saves the songs from LM Pastel on your phone into Music/LM Pastel on the TV over your own Wi-Fi. Also keeps the TV launcher, remote navigation, native player and phone visualizer receiver. Physical TV validation pending."
+          gh release create "$tag" output/LM-Pastel-Google-TV-v0.8.0.apk /tmp/LM-Pastel-Google-TV-v0.8.0-support.tar.gz --target "$GITHUB_SHA" --title "LM Pastel Google TV v0.8.0" --notes "Selected-folder catalog only, back/forward and scroll restoration, normalized artist/album groups, reviewed embedded metadata and uniform song names. Audio fixtures verified; physical device folder-provider operations and TV remote navigation still need validation."
