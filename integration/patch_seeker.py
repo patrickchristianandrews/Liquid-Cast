@@ -33,6 +33,7 @@ change(proj/'Seeker.csproj',lambda s:replace(s,'</Project>','''  <ItemGroup>
     <AndroidJavaSource Include="LiquidPlayer/MusicService.java" />
     <AndroidJavaSource Include="LiquidPlayer/MusicCatalog.java" />
     <AndroidJavaSource Include="LiquidPlayer/CatalogOrganizer.java" />
+    <AndroidLibrary Remove="LiquidPlayer/jaudiotagger.jar" />
     <AndroidLibrary Include="LiquidPlayer/jaudiotagger.jar" Bind="false" />
     <AndroidAsset Include="LiquidPlayer/JAUDIOTAGGER-LICENSE.txt" LogicalName="JAUDIOTAGGER-LICENSE.txt" />
     <AndroidJavaSource Include="LiquidPlayer/TvOutput.java" />
