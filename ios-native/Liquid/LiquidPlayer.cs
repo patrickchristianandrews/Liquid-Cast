@@ -20,6 +20,7 @@ internal sealed class LiquidPlayer
     internal string? Error{get;private set;}
     internal void Play(IReadOnlyList<LiquidTrack> tracks,int at){if(at<0||at>=tracks.Count)return;queue=tracks.ToList();index=at;OpenCurrent();}
     internal void Select(int at){if(at<0||at>=queue.Count)return;index=at;OpenCurrent();}
+    internal void Remap(string oldPath,LiquidTrack next){for(int i=0;i<queue.Count;i++)if(queue[i].Path==oldPath)queue[i]=next;Changed?.Invoke();}
     internal void Add(LiquidTrack track){queue.Add(track);Changed?.Invoke();}
     internal void Next()=>Select(index+1);
     internal void Previous(){if(Position>3){Seek(0);return;}Select(index-1);}
