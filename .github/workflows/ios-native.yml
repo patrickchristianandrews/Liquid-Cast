@@ -80,7 +80,9 @@ jobs:
           PY
           (cd output && shasum -a 256 LM-Pastel-iPhone-v0.8.0-unsigned.ipa > SHA256SUMS.txt)
           cp ios-native/README.md output/README.md
-          mkdir -p source
+          mkdir -p upstream/LM-Pastel-build-recipe
+          cp -R ios-native/. upstream/LM-Pastel-build-recipe/
+          cp .github/workflows/ios-native.yml upstream/LM-Pastel-build-recipe/workflow.yml
           tar -czf output/LM-Pastel-iPhone-v0.8.0-Source.tar.gz --exclude=.git --exclude=bin --exclude=obj -C upstream .
       - name: Upload current verified unsigned build
         uses: actions/upload-artifact@v4

@@ -22,6 +22,8 @@ change(p,'navigation.NavigationBar.PrefersLargeTitles = true;','navigation.Navig
 p=ios/'Seeker.iOS.csproj';change(p,'<ApplicationTitle>AnimaSeek</ApplicationTitle>','<ApplicationTitle>LM Pastel</ApplicationTitle>');change(p,'<ApplicationDisplayVersion>3.7.4</ApplicationDisplayVersion>','<ApplicationDisplayVersion>0.8.0</ApplicationDisplayVersion>');change(p,'<ApplicationVersion>136</ApplicationVersion>','<ApplicationVersion>180</ApplicationVersion>');change(p,'</Project>','''  <ItemGroup>
     <PackageReference Include="TagLibSharp" Version="2.3.0" />
     <TrimmerRootAssembly Include="TagLibSharp" />
+    <_ILLinkSuppressions Include="$(MSBuildProjectDirectory)/TagLibSharp.TrimSuppressions.xml" />
+    <BundleResource Include="../TagLibSharp-LGPL-2.1.txt" LogicalName="TagLibSharp-LGPL-2.1.txt" />
     <BundleResource Include="../LM-PASTEL-NOTICE.txt" LogicalName="LM-PASTEL-NOTICE.txt" />
   </ItemGroup>
 </Project>''')
@@ -40,5 +42,7 @@ for dirname in ['AppIcon.appiconset','LaunchLogo.imageset','LaunchLockup.imagese
 for p in (ios/'Resources').glob('LaunchSplash@*.png'):p.write_bytes(icon)
 p=ios/'LaunchScreen.storyboard';change(p,'red="0.027450980392156862" green="0.07450980392156863" blue="0.12941176470588237"','red="0.9764705882352941" green="0.9607843137254902" blue="1"')
 shutil.copytree(overlay/'Liquid',ios/'Liquid',dirs_exist_ok=True)
+shutil.copyfile(overlay/'TagLibSharp.TrimSuppressions.xml',ios/'TagLibSharp.TrimSuppressions.xml')
+shutil.copyfile(overlay/'TagLibSharp-LGPL-2.1.txt',root/'TagLibSharp-LGPL-2.1.txt')
 (root/'LM-PASTEL-NOTICE.txt').write_text('LM Pastel – Liquid Music, modified from AnimaSeek and Seeker.\nNot affiliated with Soulseek.NET or the Soulseek network.\nUpstream: https://github.com/alexandreteles/AnimaSeek\nModified source and build recipe: https://github.com/patrickchristianandrews/Liquid-Cast/tree/lm-pastel-iphone-native\nGPL-3.0; preserved upstream LICENSE, NOTICE and third-party notices.\nTagLibSharp 2.3.0: LGPL-2.1, https://github.com/mono/taglib-sharp\n')
 print('LM Pastel overlay applied')

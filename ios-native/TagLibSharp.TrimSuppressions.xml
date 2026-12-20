@@ -1,0 +1,14 @@
+<linker>
+  <!-- TagLibSharp is fully rooted so the format constructors selected by
+       File.Create remain present. Its legacy serialization error-reporting
+       path is non-trim-safe; normal metadata reads/writes are smoke-tested.
+       Restrict exceptions to this third-party assembly and the observed IDs. -->
+  <assembly fullname="TagLibSharp">
+    <attribute fullname="System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessageAttribute" assembly="System.Runtime">
+      <argument>Trimming</argument><argument>IL2072</argument>
+    </attribute>
+    <attribute fullname="System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessageAttribute" assembly="System.Runtime">
+      <argument>Trimming</argument><argument>IL2026</argument>
+    </attribute>
+  </assembly>
+</linker>
