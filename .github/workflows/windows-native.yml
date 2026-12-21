@@ -1,0 +1,59 @@
+name: LM Pastel Windows native x64
+on:
+  push:
+    branches: [lm-pastel-windows-native]
+    paths: ['windows-native/**', '.github/workflows/windows-native.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.405
+      - name: Build native Windows desktop app
+        shell: pwsh
+        run: |
+          dotnet publish windows-native/LM-Pastel.Windows.csproj -c Release -r win-x64 --self-contained true -o publish
+          if ($LASTEXITCODE -ne 0) { throw 'Publish failed' }
+          Copy-Item windows-native/README.md,windows-native/LICENSE,windows-native/Install-LM-Pastel.cmd publish/
+          Copy-Item windows-native/notices publish/ -Recurse
+      - name: Catalog, repeat state, PCM, and native GUI smoke checks
+        shell: pwsh
+        run: |
+          $marker = Join-Path $PWD 'self-test.txt'
+          $p=Start-Process -FilePath "$PWD/publish/LM-Pastel.exe" -ArgumentList '--self-test',"`"$marker`"" -PassThru -Wait
+          if ($p.ExitCode -ne 0 -or !(Test-Path $marker) -or (Get-Content $marker -Raw) -ne 'LM_PASTEL_WINDOWS_PASS') { if(Test-Path $marker){Get-Content $marker}; throw 'Self test failed' }
+          $ui=Join-Path $PWD 'ui-test.txt'
+          $p=Start-Process -FilePath "$PWD/publish/LM-Pastel.exe" -ArgumentList '--ui-smoke',"`"$ui`"" -PassThru
+          if (!$p.WaitForExit(30000)) { $p.Kill(); throw 'GUI startup timed out' }
+          if (!(Test-Path $ui) -or (Get-Content $ui -Raw) -ne 'LM_PASTEL_WINDOWS_UI_PASS') { throw 'GUI smoke failed' }
+          Get-Content $marker,$ui
+      - name: Create portable package and corresponding source
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory output,source -Force | Out-Null
+          Compress-Archive -Path publish/* -DestinationPath output/LM-Pastel-Windows-v0.8.1-x64.zip
+          Copy-Item windows-native source/ -Recurse
+          Remove-Item source/windows-native/bin,source/windows-native/obj -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory source/build -Force | Out-Null
+          Copy-Item .github/workflows/windows-native.yml source/build/
+          curl.exe -fL --retry 3 https://codeload.github.com/jpdillingham/Soulseek.NET/zip/94fba7d4056796af067e6d7b2a8628099723cd26 -o source/Soulseek.NET-10.0.2-source.zip
+          if ($LASTEXITCODE -ne 0) { throw 'Soulseek source fetch failed' }
+          Compress-Archive -Path source/* -DestinationPath output/LM-Pastel-Windows-v0.8.1-Source.zip
+          Copy-Item self-test.txt,ui-test.txt output/
+          Get-ChildItem output/*.zip | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content output/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LM-Pastel-Windows-v0.8.1
+          path: output/
+      - name: Publish verified Windows packages
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create lm-pastel-windows-v0.8.1 output/LM-Pastel-Windows-v0.8.1-x64.zip output/LM-Pastel-Windows-v0.8.1-Source.zip output/SHA256SUMS.txt --target "$env:GITHUB_SHA" --title "LM Pastel Windows v0.8.1" --notes "New independent native WPF x64 edition. Self-contained package with per-user install script. Selected-folder catalog, repeat cycle, queue, PCM visualizer, metadata review and direct Soulseek login/search/browse/download. Windows smoke verified. Audio hardware, live peer connectivity and direct TV receiver not verified; use Windows display options for TV."
