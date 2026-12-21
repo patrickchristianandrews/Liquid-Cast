@@ -1,0 +1,100 @@
+name: Build Windows and iPhone editions
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'windows/**'
+      - 'ios/native/**'
+      - 'INSTALL.md'
+      - '.github/workflows/platform-releases.yml'
+permissions:
+  contents: read
+concurrency:
+  group: liquid-cast-platform-releases
+  cancel-in-progress: false
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Test Windows source
+        shell: pwsh
+        run: |
+          python -m pip install -r windows/requirements.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Push-Location windows
+          python -m unittest -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python liquid_cast.py --self-test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+      - name: Build portable Windows app
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name Liquid-Cast-Windows --collect-all pychromecast --collect-all zeroconf windows/liquid_cast.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $p=Start-Process -FilePath "$pwd/dist/Liquid-Cast-Windows.exe" -ArgumentList "--self-test" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/Liquid-Cast-Windows.exe
+          if-no-files-found: error
+  ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate and build native iPhone and iPad app
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v xcodegen || brew install xcodegen
+          cd ios/native
+          xcodegen generate
+          xcodebuild -project LiquidCast.xcodeproj -scheme LiquidCast -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/lc-ios" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          mkdir -p "$GITHUB_WORKSPACE/out/Payload"
+          cp -R "$RUNNER_TEMP/lc-ios/Build/Products/Release-iphoneos/LiquidCast.app" "$GITHUB_WORKSPACE/out/Payload/"
+          test -f "$GITHUB_WORKSPACE/out/Payload/LiquidCast.app/LiquidCast"
+          cd "$GITHUB_WORKSPACE/out"
+          zip -qry Liquid-Cast-iPhone-unsigned.ipa Payload
+          cd "$GITHUB_WORKSPACE/ios"
+          zip -qry "$GITHUB_WORKSPACE/out/Liquid-Cast-iPhone-Source.zip" native -x 'native/.DS_Store'
+          unzip -t "$GITHUB_WORKSPACE/out/Liquid-Cast-iPhone-unsigned.ipa"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iphone
+          path: |
+            out/Liquid-Cast-iPhone-unsigned.ipa
+            out/Liquid-Cast-iPhone-Source.zip
+          if-no-files-found: error
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: [windows, ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: release
+      - uses: actions/download-artifact@v4
+        with:
+          name: iphone
+          path: release
+      - name: Publish current single-file downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cp INSTALL.md release/Liquid-Cast-Install-2026-12-21.md
+          cd release
+          sha256sum Liquid-Cast-Windows.exe Liquid-Cast-iPhone-unsigned.ipa Liquid-Cast-iPhone-Source.zip > SHA256SUMS-Desktop-iOS.txt
+          gh release upload android-latest Liquid-Cast-Windows.exe Liquid-Cast-iPhone-unsigned.ipa Liquid-Cast-iPhone-Source.zip Liquid-Cast-Install-2026-12-21.md SHA256SUMS-Desktop-iOS.txt --clobber --repo "$GITHUB_REPOSITORY"
+          gh release edit android-latest --title "Liquid Cast 4.9 — Android, Windows, iPhone/iPad" --notes "Current platform release, December 21, 2026. Android APK: existing verified 4.9 build. Windows: portable x64 EXE, unsigned. Native iOS: compiled unsigned IPA and Xcode source; Apple signing is required. Read the dated installation guide. Physical TV playback remains to be verified." --repo "$GITHUB_REPOSITORY"

@@ -1,4 +1,8 @@
-# Liquid Cast v1.1
+# Liquid Cast 4.9
+
+Current platforms (December 21, 2026): Android APK, Windows desktop, native iPhone/iPad source and unsigned IPA, and iPhone web app. See [current install instructions](INSTALL.md) and [current rolling release](https://github.com/patrickchristianandrews/Liquid-Cast/releases/tag/android-latest). Feature coverage varies by platform; native iOS requires Apple signing.
+
+## Original Android v1.1
 Android casting app with Google Cast, local media relay, browser media detection, Android system mirroring, X Live, and Live TV directory. Roku requires the separate experimental receiver. Compatible media only; protected streams may not play. Build the debug APK via GitHub Actions. Device playback is not yet verified.
 
 ## v1.3 Direct X Cast
