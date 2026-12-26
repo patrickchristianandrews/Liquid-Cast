@@ -1,0 +1,25 @@
+name: Liquid Reader for iPhone and iPad
+on:
+  push:
+    branches: [liquid-reader-iphone]
+permissions:
+  contents: read
+jobs:
+  app:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the app
+        run: ./build.sh && unzip -tq Liquid-Reader-iPhone-unsigned.ipa && mkdir -p done && mv Liquid-Reader-iPhone-unsigned.ipa done/
+      - uses: actions/upload-artifact@v4
+        with: { name: app, path: done/, if-no-files-found: error }
+      - name: Check it on an iPhone and an iPad
+        run: |
+          ./build.sh trial
+          ./check.sh "iPhone 16" iphone | tee shots-iphone.txt || true
+          ./check.sh "iPad" ipad | tee shots-ipad.txt || true
+          mkdir -p shots && cp shots-*.txt shots/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: checks, path: shots/ }
