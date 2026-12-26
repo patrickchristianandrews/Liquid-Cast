@@ -130,7 +130,7 @@ final class Files: NSObject, WKURLSchemeHandler {
     func webView(_ v: WKWebView, stop t: WKURLSchemeTask) { live.remove(ObjectIdentifier(t as AnyObject)); net.stop(t) }
 }
 
-/// Fetches public web addresses for the free library. Nothing about the reader is sent, and nothing on the home network can be reached.
+/// Fetches public web addresses for the free library. Nothing about the reader is sent. Addresses inside the home are refused.
 final class Net: NSObject, URLSessionDataDelegate {
     private var jobs: [Int: WKURLSchemeTask] = [:], tasks: [ObjectIdentifier: URLSessionDataTask] = [:]
     private lazy var session: URLSession = {
@@ -141,9 +141,9 @@ final class Net: NSObject, URLSessionDataDelegate {
     }()
     private func safe(_ u: URL?) -> URL? {
         guard let u = u, var c = URLComponents(url: u, resolvingAgainstBaseURL: true) else { return nil }
-        if c.scheme == "http" { c.scheme = "https" }
+        if c.scheme == "http" { c.scheme = "https"; if c.port == 80 { c.port = nil } }
         let h = (c.host ?? "").lowercased()
-        guard c.scheme == "https", h.contains("."), !h.contains(":"), !h.hasSuffix(".local"), !h.hasSuffix(".localhost"), h.range(of: "^[0-9.]+$", options: .regularExpression) == nil else { return nil }
+        guard c.scheme == "https", h.contains("."), !h.contains(":"), ![".local", ".localhost", ".lan", ".home", ".box", ".internal", ".home.arpa"].contains(where: { h.hasSuffix($0) }), h.range(of: "^[0-9.]+$", options: .regularExpression) == nil else { return nil }
         return c.url
     }
     private func end(_ t: WKURLSchemeTask, _ status: Int) { t.didReceive(HTTPURLResponse(url: t.request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Length": "0"])!); t.didFinish() }
@@ -158,8 +158,8 @@ final class Net: NSObject, URLSessionDataDelegate {
     func stop(_ t: WKURLSchemeTask) { if let d = tasks.removeValue(forKey: ObjectIdentifier(t as AnyObject)) { jobs[d.taskIdentifier] = nil; d.cancel() } }
     func urlSession(_ s: URLSession, task: URLSessionTask, willPerformHTTPRedirection r: HTTPURLResponse, newRequest n: URLRequest, completionHandler done: @escaping (URLRequest?) -> Void) { done(safe(n.url).map { URLRequest(url: $0) }) }
     func urlSession(_ s: URLSession, dataTask d: URLSessionDataTask, didReceive a: URLResponse, completionHandler done: @escaping (URLSession.ResponseDisposition) -> Void) {
-        guard let t = jobs[d.taskIdentifier], let r = a as? HTTPURLResponse else { return done(.cancel) }
-        var h = ["Content-Type": r.value(forHTTPHeaderField: "Content-Type") ?? "application/octet-stream", "Cache-Control": "no-store", "X-From": (r.url ?? t.request.url!).absoluteString]
+        guard let t = jobs[d.taskIdentifier], let r = a as? HTTPURLResponse, r.mimeType?.lowercased() != "multipart/x-mixed-replace" else { return done(.cancel) }
+        var h = ["Content-Type": r.value(forHTTPHeaderField: "Content-Type") ?? "application/octet-stream", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox; default-src 'none'", "X-From": (r.url ?? t.request.url!).absoluteString]
         if r.value(forHTTPHeaderField: "Content-Encoding") == nil, r.expectedContentLength > 0 { h["X-Length"] = String(r.expectedContentLength) }
         if let c = r.value(forHTTPHeaderField: "Content-Disposition") { h["Content-Disposition"] = c }
         let status = (300..<400).contains(r.statusCode) ? 403 : r.statusCode
@@ -349,6 +349,7 @@ final class Reader: UIViewController, WKNavigationDelegate, WKUIDelegate, AVSpee
         case "media":
             let on = (a.first as? String ?? "").contains("\"on\":true")
             if on != playing { playing = on; if on { try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio); try? AVAudioSession.sharedInstance().setActive(true) } }
+            holdOn(on)
             reply(true, nil)
         case "fileStart":
             let n = String((a.first as? String ?? "Shelf.zip").filter { $0.isLetter || $0.isNumber || " ._-".contains($0) })
@@ -369,6 +370,15 @@ final class Reader: UIViewController, WKNavigationDelegate, WKUIDelegate, AVSpee
         case "scan": scan(reply)
         default: reply(nil, "unknown")
         }
+    }
+
+    // between two chapters nothing sounds for a moment, so the app asks not to be put to sleep just then
+    private var held = UIBackgroundTaskIdentifier.invalid
+    private func holdOn(_ on: Bool) {
+        let old = held
+        held = .invalid
+        if on { held = UIApplication.shared.beginBackgroundTask { [weak self] in self?.holdOn(false) } }
+        if old != .invalid { UIApplication.shared.endBackgroundTask(old) }
     }
 
     private func hand(_ u: URL, send: Bool) {

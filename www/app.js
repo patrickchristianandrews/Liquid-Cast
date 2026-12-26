@@ -37,9 +37,12 @@ const pref = Object.assign({ room: 'day', fs: 20, font: 'Literata', lh: 1.6, tri
 const savePref = () => LS.set('pref', pref);
 
 /* ---------- small dialogs ---------- */
+// every dialog is announced by its own heading
+new MutationObserver(() => { const h = $('dlg').querySelector('h2'); if (h) { h.id = 'dlgT'; $('dlg').setAttribute('aria-labelledby', 'dlgT'); } }).observe($('dlg'), { childList: true });
+addEventListener('keydown', e => { if (e.key !== 'Escape' || $('dlg').open || !$('read').hidden) return; if (!$('ear').hidden) Ear.hide(); else if (!$('find').hidden) Find.back(); });
 let tt; function toast(m, act, fn, ms = 4200, act2, fn2) { const t = $('toast'); t.replaceChildren(el('span', { textContent: m })); for (const [a, f] of [[act, fn], [act2, fn2]]) if (a) t.append(el('button', { textContent: a, onclick: () => { t.hidden = true; f(); } })); t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, ms); }
 function ask({ title, text, input, buttons, list }) {
-  return new Promise(r => { const d = $('dlg'); d.replaceChildren(el('h2', { textContent: title })); if (text) d.append(el('p', { textContent: text })); let f; if (input) { f = el('input', { className: 'txt', id: 'ask', type: input.type || 'text', value: input.value || '', autocomplete: 'off' }); f.setAttribute('aria-label', input.label); d.append(f); }
+  return new Promise(r => { const d = $('dlg'); d.replaceChildren(el('h2', { textContent: title })); d.classList.toggle('one', list === 2); d.addEventListener('close', () => d.classList.remove('one'), { once: true }); if (text) d.append(el('p', { textContent: text })); let f; if (input) { f = el('input', { className: 'txt', id: 'ask', type: input.type || 'text', value: input.value || '', autocomplete: 'off' }); f.setAttribute('aria-label', input.label); d.append(f); }
     const bs = el('div', { className: list ? 'bs list' : 'bs' }); let v = null; for (const [l, val, main] of buttons) { const b = el('button', { textContent: l, onclick: () => { v = val; d.close(); } }); if (main) b.className = 'main'; bs.append(b); } d.append(bs);
     if (f) f.onkeydown = e => { if (e.key === 'Enter') { v = buttons[buttons.length - 1][1]; d.close(); } };
     d.onclose = () => r(v === true && f ? f.value : v); d.showModal(); if (f) f.focus(); });
@@ -93,7 +96,7 @@ function drawLib() {
     return el('div', { className: 'bk' }, cover(b), el('p', { textContent: b.title }), m, bar, el('small', { textContent: pct(b) + (b.cloudOnly ? ', tap to download' : b.big ? ', this device only' : '') })); }),
     el('div', { className: 'bk' }, el('button', { className: 'add', innerHTML: IC.plus + '<span>Add a book</span>', onclick: addBook })));
 }
-const addBook = async () => { const v = await ask({ title: 'Add a book', list: 1, buttons: [['Find a free book', 'b', 1], ['Find a free audiobook', 'a'], ['From this device', 'f'], ['Cancel', null]] }); if (v === 'f') $('file').click(); else if (v) Find.show(v === 'a' ? 'audio' : 'book'); };
+const addBook = async () => { const v = await ask({ title: 'Add a book', list: 2, buttons: [['Find a free book', 'b', 1], ['Find a free audiobook', 'a'], ['From this device', 'f'], ['Cancel', null]] }); if (v === 'f') $('file').click(); else if (v) Find.show(v === 'a' ? 'audio' : 'book'); };
 async function bookMenu(b) {
   const a = await ask({ title: b.title, text: b.total ? `Time spent ${heard(b) ? 'listening' : 'reading'}: ${mins(b.total)}` : '', list: 1, buttons: [['Change cover', 'cv'], ['Rename', 'rn'], ['Remove', 'rm'], ['Close', null]] });
   if (a === 'cv') { let d = null; if (b.kind === 'pdf' && !b.cloudOnly) { busy('Getting covers ready', .4); const buf = await st('files', 'get', b.id); d = buf ? await pdfOpen(buf, b.id).catch(() => null) : null; busy(null); } const ok = await Covers.choose(b, d, false); d?.destroy(); if (ok) { b.metaAt = Date.now(); save(b); drawLib(); } }
@@ -205,7 +208,7 @@ async function pageShape() { const n = doc.numPages, r = []; for (let k = 0; k <
 
 let opening = false;
 async function open(b) {
-  if (b.kind === 'audio') return Ear.open(b); if (cur || opening) return; opening = true; const s = ++sess; busy(b.title, .1);
+  if (b.kind === 'audio') return Ear.open(b); if (cur || opening) return; Ear.pause(); opening = true; const s = ++sess; busy(b.title, .1);
   try {
     let D = null; if (b.kind !== 'text') { let buf = b.cloudOnly ? null : await st('files', 'get', b.id); await Cloud.fresh(b).catch(() => {}); if (!buf) { busy(null); if (st0.lost) return lostStore(); toast('This book’s file is no longer on this device. Add it again and your place will still be here.', null, null, 7000); return; } if (b.kind === 'epub') D = buf; else doc = await pdfOpen(buf, b.id); }
     if (b.done) { b.done = false; b.src = b.off = b.frac = b.rd = 0; b.placeAt = Date.now(); }
@@ -278,7 +281,7 @@ stage.addEventListener('pointerdown', e => { lastAct = Date.now(); if (!cur || e
   still(g0, 560, 1); });
 stage.addEventListener('touchstart', e => { const x = e.touches[0].clientX; if (e.touches.length === 1 && e.cancelable && (x < 30 || x > innerWidth - 30)) e.preventDefault(); }, { passive: false });
 const lift = () => { try { navigator.vibrate?.(5); } catch {} };
-stage.addEventListener('pointermove', e => { if (!P.has(e.pointerId) || !g0) return; if (g0.held) { if (e.timeStamp - g0.t > 560 || Math.hypot(e.clientX - g0.x, e.clientY - g0.y) < 12) return; unhold(g0); } P.set(e.pointerId, [e.clientX, e.clientY]); const G = g0, X = e.clientX;
+const drag = e => { if (!P.has(e.pointerId) || !g0) return; if (g0.held) { if (e.timeStamp - g0.t > 560 || Math.hypot(e.clientX - g0.x, e.clientY - g0.y) < 12) return; unhold(g0); } P.set(e.pointerId, [e.clientX, e.clientY]); const G = g0, X = e.clientX;
   if (G.pinch) { if (P.size < 2) return; const [a, b] = [...P.values()], z = clamp(G.z[0] * Math.hypot(a[0] - b[0], a[1] - b[1]) / G.d, 1, 5), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, k = z / G.z[0], cx = L.vw / 2, cy = L.vh / 2; setZoom(z, mx - cx - (G.mx - cx - G.z[1]) * k, my - cy - (G.my - cy - G.z[2]) * k); return; }
   if (e.pointerId !== G.id) return; const dx = X - G.x, dy = e.clientY - G.y, n = e.timeStamp, far = Math.hypot(dx, dy); if (far > 4) { G.far = 1; clearTimeout(holdT); }
   if (G.pen) { if (far > 8) G.on = 1; if (G.on) strokeMove(X, e.clientY); return; }
@@ -291,8 +294,9 @@ stage.addEventListener('pointermove', e => { if (!P.has(e.pointerId) || !g0) ret
   else { if (dx * turn.d > 24) { const d = -turn.d; turn = null; G.x = X; G.y = e.clientY; G.dx = 0; G.ok = start(d); G.fin = !G.ok && d > 0; redraw(); return; }
     // the free edge of the paper eases under the finger, then stays there
     const edge = turn.d > 0 ? w : -w, gap = edge - (G.x - L.ox), k = clamp(Math.abs(dx) / Math.max(90, Math.abs(gap) * .6), 0, 1), at = X - L.ox + gap * (1 - k * k * (3 - 2 * k)); turn.t = clamp((w - at) / (2 * w), 0, 1); }
-  turn.tilt = clamp((e.clientY - L.oy - L.ph / 2) / L.ph * 1.3, -.6, .6); if (Math.abs(turn.tilt) < .12) turn.tilt = .12 * (turn.tilt < 0 ? -1 : 1); redraw(); });
-function up(e) { if (!P.delete(e.pointerId) || !g0) return; const g = g0, off = e.type === 'pointercancel'; if (g.pinch) { if (!P.size) g0 = null; if (zoom[0] < 1.3) resetZoom(); else sharpen(); return; } if (e.pointerId !== g.id) return; clearTimeout(holdT); if (g.held && !off && e.timeStamp - g.t < 450) unhold(g); g0 = null; if (g.held) return;
+  turn.tilt = clamp((e.clientY - L.oy - L.ph / 2) / L.ph * 1.3, -.6, .6); if (Math.abs(turn.tilt) < .12) turn.tilt = .12 * (turn.tilt < 0 ? -1 : 1); redraw(); }; stage.addEventListener('pointermove', drag);
+// a very quick swipe can arrive as only its two ends
+function up(e) { if (e.type === 'pointerup' && P.has(e.pointerId) && g0 && !g0.on && !g0.pinch && !g0.held && Math.hypot(e.clientX - g0.x, e.clientY - g0.y) > 8) drag(e); if (!P.delete(e.pointerId) || !g0) return; const g = g0, off = e.type === 'pointercancel'; if (g.pinch) { if (!P.size) g0 = null; if (zoom[0] < 1.3) resetZoom(); else sharpen(); return; } if (e.pointerId !== g.id) return; clearTimeout(holdT); if (g.held && !off && e.timeStamp - g.t < 450) unhold(g); g0 = null; if (g.held) return;
   if (g.pen) { strokeEnd(g.on && !off); if (!g.on && !off) tap(e.clientX, e.clientY); return; }
   if (g.grab != null && !g.on) { turn.end = g.grab; settle(); } if (!g.on) { if (!off && !g.mv && e.timeStamp - g.t < 600) tap(e.clientX, e.clientY); return; }
   if (g.fin) { if (g.dx < -40 && !off) finish(); return; } if (!g.ok || !turn) return;
