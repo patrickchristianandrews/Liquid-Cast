@@ -22,6 +22,7 @@ def tap(b): sh('input','tap',str((b[0]+b[2])//2),str((b[1]+b[3])//2))
 def find(*w,tries=8,exact=True):
     for _ in range(tries):
         for t,c,i,b in ui():
+            if 'preview' in c.lower(): continue
             for k in w:
                 if (t.strip().lower()==k.lower() or c.strip().lower()==k.lower()) if exact else (k.lower() in t.lower() or k.lower() in c.lower()): return b
         time.sleep(1.5)
@@ -127,7 +128,7 @@ def main():
     a=where_();sh('input','keyevent','3');time.sleep(25);b=where_();say('goes on with the app put away',bool(b and b[0] and pos(b)>pos(a)+15),(a,b))
     ms=sh('dumpsys','media_session');say('buttons on the lock screen',P in ms and bool(re.search(r'state=(3|PLAYING)',ms)),re.findall(r'(?:state=PlaybackState[^\n]{0,90}|description=[^\n]{0,80})',ms)[:3]);sh('cmd','statusbar','expand-notifications');time.sleep(3);shot('note');sh('cmd','statusbar','collapse')
     sh('input','keyevent','223');time.sleep(45);c=where_();say('goes on with the screen off, into the next part',bool(c and c[0] and pos(c)>pos(b)+25),(b,c))
-    sh('input','keyevent','127');time.sleep(3);d=where_();sh('input','keyevent','126');time.sleep(4);e=where_();say('headphone pause and play',bool(d and e and d[3] and not d[0] and e[0] and not e[3]),(d,e))
+    sh('input','keyevent','127');time.sleep(3);d=where_();q=sh('dumpsys','media_session');say('who gets the buttons',None,re.findall(r'(?:Media button session is|Last MediaButtonReceiver|MediaButtonReceiver)[^\n]*',q)[:3]+re.findall(r'^\s+\S+ \S+/\S+ \(userId[^\n]*',q,re.M)[:4]);sh('cmd','media_session','dispatch','pause');time.sleep(2);say('pause sent straight',None,where_());sh('input','keyevent','126');time.sleep(4);e=where_();say('headphone pause and play',bool(d and e and d[3] and not d[0] and e[0] and not e[3]),(d,e))
     sv=sh('dumpsys','activity','services',P);say('kept alive by the phone','isForeground=true' in sv,re.findall(r'isForeground=\S+|types=\S+',sv)[:3])
     sh('input','keyevent','224');time.sleep(1);sh('wm','dismiss-keyguard');start();time.sleep(4);g.js("Ear.pause();Ear.hide()")
     adb('push',HERE+'/My Recording.mp3','/sdcard/Download/');sh('am','broadcast','-a','android.intent.action.MEDIA_SCANNER_SCAN_FILE','-d','file:///sdcard/Download/My%20Recording.mp3');say('own recording picked',pick('My Recording'));x=g.js(WAIT+"await till(()=>Ear.b&&Ear.b.title!=='Test Listen'&&Ear.au.currentTime>0);const r=[Ear.b.title,Ear.on,Math.round(Ear.b.tracks[0].d)];Ear.pause();Ear.hide();return r");say('own recording plays',bool(x and x[1]),x)
@@ -150,7 +151,7 @@ except Exception as e:
     import traceback;say('test stopped',False,traceback.format_exc()[-280:])
 if 'device' not in adb('get-state') or 'no devices' in adb('get-state'):
     BAD=1;R.append('EMULATOR DIED: '+subprocess.run('tail -c 900 /tmp/emu.log; pgrep -a qemu | head -2; sudo dmesg | tail -3',shell=True,capture_output=True,text=True).stdout.replace('\n',' | '))
-log=adb('logcat','-d',t=60);cr=[l for l in log.splitlines() if (re.search('Process: '+P,l) or 'ANR in '+P in l or 'chromium: [FATAL' in l)]
+log=adb('logcat','-d',t=60);say('system log',None,' / '.join(l[31:200] for l in log.splitlines() if re.search(r'lowmemorykiller|am_kill|has died|RenderProcessGone|render_process|sandboxed_process.*(crash|exit)|MediaSession.*liquid|MediaKey|Killing \d+:com.patrick',l))[-280:]);cr=[l for l in log.splitlines() if (re.search('Process: '+P,l) or 'ANR in '+P in l or 'chromium: [FATAL' in l)]
 i=log.find('FATAL EXCEPTION');say('no crashes',not cr,log[i:i+280].replace('\n',' / ') if cr else '')
 esc=lambda s:s.replace('%','%25').replace('\r','').replace('\n','%0A')
 print(f"::notice title=Android API {API}::"+esc('\n'.join(R)));sys.exit(BAD)
