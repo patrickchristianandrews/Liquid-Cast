@@ -1,6 +1,6 @@
 // Runs before the reader. Inside the Android app it hands listening and "keep the screen on" to the phone itself.
 {
-  const N = window.LRNative; window.LR = { app: !!N };
+  const N = window.LRNative; window.LR = { app: !!N, v: 1 };
   if (N) {
     document.documentElement.classList.add('app');
     let job = null, n = 0;

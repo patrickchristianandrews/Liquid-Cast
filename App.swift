@@ -1,4 +1,5 @@
 import AVFoundation
+import CryptoKit
 import UIKit
 import UniformTypeIdentifiers
 import WebKit
@@ -29,12 +30,70 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
 let teal = UIColor(red: 12 / 255, green: 70 / 255, blue: 80 / 255, alpha: 1)
 
+/// New versions of the reader's pages, kept beside the ones that came with the app and used the next time it opens.
+/// Only packs signed with the owner's private key are accepted. If one ever fails to start, the app goes back to its own pages.
+final class Pack {
+    static let shell = 1, key = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEGvRa1C818PmBccqzwi7XkLCKBxNrUeCx6rroFx9eOHYCVG6pA4aTCi0pZTx07kY68kaAPMEcyIYGh8x8+PaEDw==", list = URL(string: "https://lucidfluid.com/updates.json")!, from = "https://lucidfluid.com/"
+    private let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("pages", isDirectory: true)
+    private let d = UserDefaults.standard, fm = FileManager.default
+    private let built: Int
+    private(set) var live: URL?
+    private var last = Date.distantPast
+    var version: Int { live.flatMap { Int($0.lastPathComponent) } ?? built }
+
+    init() {
+        built = Bundle.main.url(forResource: "version", withExtension: "txt", subdirectory: "www").flatMap { try? String(contentsOf: $0, encoding: .utf8) }.flatMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) } ?? 0
+        let v = d.integer(forKey: "pages.v"), tries = d.integer(forKey: "pages.tries")
+        guard v > 0 else { return }
+        if v <= built || d.integer(forKey: "pages.shell") > Pack.shell || tries > 1 {
+            if tries > 1 { d.set(v, forKey: "pages.bad") }
+            d.set(0, forKey: "pages.v"); d.set(0, forKey: "pages.tries"); try? fm.removeItem(at: root)
+        } else { let u = root.appendingPathComponent(String(v), isDirectory: true); if fm.fileExists(atPath: u.path) { live = u } }
+    }
+    func trying() { if live != nil { d.set(d.integer(forKey: "pages.tries") + 1, forKey: "pages.tries") } }
+    func good() { if live != nil { d.set(0, forKey: "pages.tries") } }
+    func file(_ p: String) -> URL? { guard let u = live?.appendingPathComponent(p), fm.fileExists(atPath: u.path) else { return nil }; return u }
+    private func wants(_ v: Int, _ shell: Int) -> Bool { shell <= Pack.shell && v > version && v > d.integer(forKey: "pages.v") && v != d.integer(forKey: "pages.bad") }
+
+    func take(_ data: Data, _ sig: String) throws -> Bool {
+        guard let k = Data(base64Encoded: Pack.key), let s = Data(base64Encoded: sig), try P256.Signing.PublicKey(derRepresentation: k).isValidSignature(P256.Signing.ECDSASignature(derRepresentation: s), for: data),
+              let o = try JSONSerialization.jsonObject(with: data) as? [String: Any], let v = o["v"] as? Int, let shell = o["shell"] as? Int, let files = o["files"] as? [String: String], wants(v, shell), files["index.html"] != nil else { return false }
+        let t = root.appendingPathComponent("new", isDirectory: true), to = root.appendingPathComponent(String(v), isDirectory: true)
+        try? fm.removeItem(at: t); try? fm.removeItem(at: to)
+        for (n, b) in files {
+            guard n.range(of: "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$", options: .regularExpression) != nil, !n.contains(".."), let x = Data(base64Encoded: b) else { return false }
+            let u = t.appendingPathComponent(n)
+            try fm.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true); try x.write(to: u, options: .atomic)
+        }
+        try fm.moveItem(at: t, to: to)
+        d.set(shell, forKey: "pages.shell"); d.set(0, forKey: "pages.tries"); d.set(v, forKey: "pages.v")
+        for u in (try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [] where u.lastPathComponent != String(v) && u.lastPathComponent != live?.lastPathComponent { try? fm.removeItem(at: u) }
+        return true
+    }
+
+    /// Asked when the app opens and when it comes back after an hour. Nothing about the reader or the books is sent.
+    func check(_ done: @escaping () -> Void) {
+        guard Date().timeIntervalSince(last) > 3600 else { return }
+        last = Date()
+        func get(_ u: URL, _ then: @escaping (Data) -> Void) {
+            var r = URLRequest(url: u, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30); r.httpShouldHandleCookies = false
+            URLSession.shared.dataTask(with: r) { b, a, _ in DispatchQueue.main.async { if let b = b, (a as? HTTPURLResponse)?.statusCode == 200, b.count < 24 << 20 { then(b) } else { self.last = .distantPast } } }.resume()
+        }
+        get(Pack.list) { b in
+            guard let o = (try? JSONSerialization.jsonObject(with: b)) as? [String: Any], let l = (o["apps"] as? [String: Any])?["liquidreader"] as? [String: Any], let p = l["pages"] as? [String: Any],
+                  let v = p["v"] as? Int, let s = p["shell"] as? Int, let a = p["url"] as? String, let sig = p["sig"] as? String, a.hasPrefix(Pack.from), let u = URL(string: a), self.wants(v, s) else { return }
+            get(u) { if (try? self.take($0, sig)) == true { done() } }
+        }
+    }
+}
+
 /// Serves the reader's own files, and books handed over by other apps, without any website.
 final class Files: NSObject, WKURLSchemeHandler {
     static let scheme = "liquidreader"
     private let types = ["html": "text/html", "js": "text/javascript", "json": "application/json", "woff2": "font/woff2", "png": "image/png"]
     private var live = Set<ObjectIdentifier>()
     var inbox: [String: URL] = [:]
+    var pack = Pack()
 
     func webView(_ v: WKWebView, start t: WKURLSchemeTask) {
         guard let u = t.request.url else { return }
@@ -43,7 +102,7 @@ final class Files: NSObject, WKURLSchemeHandler {
         var file: URL?
         var once = false
         if u.path.hasPrefix("/_in/") { file = inbox.removeValue(forKey: String(u.path.dropFirst(5))); once = true }
-        else if !u.path.contains("..") { file = Bundle.main.resourceURL?.appendingPathComponent("www" + (u.path == "/" || u.path.isEmpty ? "/index.html" : u.path)) }
+        else if !u.path.contains("..") { let p = u.path == "/" || u.path.isEmpty ? "/index.html" : u.path; file = pack.file(String(p.dropFirst())) ?? Bundle.main.resourceURL?.appendingPathComponent("www" + p) }
         DispatchQueue.global(qos: .userInitiated).async {
             let d = file.flatMap { try? Data(contentsOf: $0, options: .mappedIfSafe) }
             DispatchQueue.main.async {
@@ -114,6 +173,8 @@ final class Reader: UIViewController, WKNavigationDelegate, WKUIDelegate, AVSpee
         web.uiDelegate = self
         view.addSubview(web)
         NotificationCenter.default.addObserver(self, selector: #selector(interrupted(_:)), name: AVAudioSession.interruptionNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(look), name: UIApplication.didBecomeActiveNotification, object: nil)
+        files.pack.trying()
         web.load(URLRequest(url: home))
         #if TRIAL
         trial()
@@ -128,10 +189,14 @@ final class Reader: UIViewController, WKNavigationDelegate, WKUIDelegate, AVSpee
         Task { @MainActor in
             for _ in 0..<60 where !ready { await rest(0.5) }
             NSLog("TRIAL ready = %d", ready ? 1 : 0)
-            await run("start", "window.E=[];addEventListener('error',e=>E.push(e.message));addEventListener('unhandledrejection',e=>E.push(String(e.reason)));localStorage.setItem('lr.hint','1');return JSON.stringify([reader.books.length,reader.books.map(b=>b.kind+':'+(b.src||0)),!!document.createElement('canvas').getContext('webgl'),getComputedStyle(document.documentElement).getPropertyValue('--st')||'',innerWidth,innerHeight])")
+            await run("start", "window.E=[];addEventListener('error',e=>E.push(e.message));addEventListener('unhandledrejection',e=>E.push(String(e.reason)));localStorage.setItem('lr.hint','1');return JSON.stringify(['pages',LR.v,reader.books.length,reader.books.map(b=>b.kind+':'+(b.src||0)),!!document.createElement('canvas').getContext('webgl'),getComputedStyle(document.documentElement).getPropertyValue('--st')||'',innerWidth,innerHeight])")
             if ProcessInfo.processInfo.arguments.contains("again") {
                 await run("reopen", "const b=reader.books.find(b=>b.kind==='epub');if(!b)return 'BOOK GONE';await reader.open(b);await new Promise(r=>setTimeout(r,2500));return JSON.stringify([document.querySelector('#ttl').textContent,reader.s.view,reader.s.N,E])")
                 NSLog("TRIAL SHOT again"); await rest(4); NSLog("TRIAL END"); return
+            }
+            if let u = Bundle.main.url(forResource: "trial", withExtension: "pack"), let b = try? Data(contentsOf: u), let s = try? String(contentsOf: u.appendingPathExtension("sig"), encoding: .utf8) {
+                var bad = b; bad[bad.count / 2] ^= 1
+                NSLog("TRIAL pack changed by someone = %@, real pack = %@", String(describing: try? files.pack.take(bad, s)), String(describing: try? files.pack.take(b, s)))
             }
             NSLog("TRIAL SHOT shelf"); await rest(4)
             for n in ["pdf", "epub"] {
@@ -156,6 +221,7 @@ final class Reader: UIViewController, WKNavigationDelegate, WKUIDelegate, AVSpee
     }
     #endif
 
+    @objc private func look() { if ready { files.pack.check { [weak self] in self?.js("LR.fresh&&LR.fresh()") } } }
     private func js(_ s: String) { web.evaluateJavaScript(s, completionHandler: nil) }
     private func quote(_ s: String) -> String { let d = (try? JSONSerialization.data(withJSONObject: [s])) ?? Data("[\"\"]".utf8); return String(String(decoding: d, as: UTF8.self).dropFirst().dropLast()) }
 
@@ -188,12 +254,13 @@ final class Reader: UIViewController, WKNavigationDelegate, WKUIDelegate, AVSpee
 
     func phone(_ name: String, _ a: [Any], _ reply: @escaping (Any?, String?) -> Void) {
         switch name {
-        case "ready": ready = true; deliver(); reply(true, nil)
+        case "ready": ready = true; files.pack.good(); deliver(); look(); reply(true, nil)
         case "awake": UIApplication.shared.isIdleTimerDisabled = a.first as? Bool ?? false; reply(true, nil)
         case "bars": light = a.count > 2 && a[2] as? Bool ?? false; setNeedsStatusBarAppearanceUpdate(); reply(true, nil)
         case "speak":
             guard a.count > 1, let id = (a[0] as? NSNumber)?.intValue, let s = a[1] as? String, let l = (try? JSONSerialization.jsonObject(with: Data(s.utf8))) as? [String] else { return reply(false, nil) }
             speak(id, l); reply(true, nil)
+        case "restart": ready = false; hush(); files.pack = Pack(); files.pack.trying(); web.load(URLRequest(url: home)); reply(true, nil)
         case "hush": hush(); reply(true, nil)
         case "fileStart":
             let n = String((a.first as? String ?? "Shelf.zip").filter { $0.isLetter || $0.isNumber || " ._-".contains($0) })
@@ -277,7 +344,7 @@ final class Reader: UIViewController, WKNavigationDelegate, WKUIDelegate, AVSpee
         return nil
     }
     // if the page runs out of memory it starts again; every place is already saved
-    func webViewWebContentProcessDidTerminate(_ v: WKWebView) { ready = false; hush(); v.load(URLRequest(url: home)) }
+    func webViewWebContentProcessDidTerminate(_ v: WKWebView) { ready = false; hush(); files.pack.trying(); v.load(URLRequest(url: home)) }
 }
 
 /// The camera, looking only for squares made by Liquid Reader.

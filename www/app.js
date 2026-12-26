@@ -7,20 +7,28 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'pdf.worker.min.js';
 
 /* ---------- storage on this device ---------- */
 const mem = { books: new Map(), files: new Map(), text: new Map() };
-const idb = new Promise(r => { try { const q = indexedDB.open('liquid-reader', 1); q.onupgradeneeded = () => ['books', 'files', 'text'].forEach(s => q.result.createObjectStore(s)); q.onsuccess = () => r(q.result); q.onerror = q.onblocked = () => r(null); } catch { r(null); } });
-// Safari can refuse to keep pictures as files, so they are kept as plain data and turned back when read
+let link = null; const idb = () => link ||= new Promise(r => { try { const q = indexedDB.open('liquid-reader', 1); q.onupgradeneeded = () => ['books', 'files', 'text'].forEach(s => q.result.createObjectStore(s)); q.onsuccess = () => { q.result.onclose = () => { link = null; }; r(q.result); }; q.onerror = q.onblocked = () => r(null); } catch { r(null); } });
+// Safari can refuse to keep pictures as files, so they are kept as plain data and turned back when read.
+// Chrome refuses any single record over 127 MB, so big books are kept in pieces, with the main record written last
+const PIECE = 32 << 20;
 async function st(s, op, k, v) {
-  if (s !== 'files') return st0(s, op, k, v);
-  if (op === 'put' && v?.imgs) { const im = {}; for (const [n, I] of Object.entries(v.imgs)) im[n] = I.blob ? { w: I.w, h: I.h, type: I.blob.type, buf: await I.blob.arrayBuffer() } : I; v = { ...v, imgs: im }; }
-  const r = await st0(s, op, k, v); if (op === 'get' && r?.imgs) for (const I of Object.values(r.imgs)) if (I.buf) { I.blob = new Blob([I.buf], { type: I.type }); delete I.buf; } return r;
+  if (s !== 'files' || op.startsWith('getAll')) return st0(s, op, k, v);
+  const each = r => !r ? [] : r.at ? r.at : r.imgs ? Object.values(r.imgs).map(I => I.at).filter(Boolean) : [];
+  if (op === 'delete') { for (const p of each(await st0(s, 'get', k))) await st0(s, 'delete', p); return st0(s, 'delete', k); }
+  if (op === 'put') { const made = [], piece = async b => { const p = k + '#' + made.length; made.push(p); if (await st0(s, 'put', p, b) === false) throw Error('full'); return p; };
+    try { if (v?.imgs) { const im = {}; let sum = 0; for (const [n, I] of Object.entries(v.imgs)) { const buf = await I.blob.arrayBuffer(); sum += buf.byteLength; im[n] = { w: I.w, h: I.h, type: I.blob.type, ...(sum > PIECE ? { at: await piece(buf) } : { buf }) }; } v = { ...v, imgs: im }; }
+      else if (v?.byteLength > PIECE) { const at = []; for (let i = 0; i < v.byteLength; i += PIECE) at.push(await piece(v.slice(i, i + PIECE))); v = { size: v.byteLength, at }; }
+      if (await st0(s, 'put', k, v) === false) throw Error('full'); return true;
+    } catch (e) { console.warn(e); for (const p of [...made, k]) await st0(s, 'delete', p); return false; } }
+  const r = await st0(s, op, k); if (r?.at) { const o = new Uint8Array(r.size); let i = 0; for (const p of r.at) { const b = await st0(s, 'get', p); if (!b) return; o.set(new Uint8Array(b), i); i += b.byteLength; } return o.buffer; }
+  if (r?.imgs) for (const [n, I] of Object.entries(r.imgs)) if (!I.blob) { const b = I.buf || await st0(s, 'get', I.at); if (b) { I.blob = new Blob([b], { type: I.type }); delete I.buf; delete I.at; } else delete r.imgs[n]; } return r;
 }
-const lostStore = () => { if (Date.now() - LS.get('relost', 0) > 60000) { LS.set('relost', Date.now()); location.reload(); } else toast('Your books are safe, but this device has stopped letting the app read them. Close Liquid Reader completely, then open it again.', null, null, 15000); };
-async function st0(s, op, k, v) {
-  const d = await idb; if (op === 'put') mem[s].set(k, v); if (op === 'delete') mem[s].delete(k);
+async function st0(s, op, k, v, again) {
+  const d = await idb(), retry = e => !again && e?.name !== 'QuotaExceededError' && (link = null, true) ? st0(s, op, k, v, 1) : null; if (op === 'put') mem[s].set(k, v); if (op === 'delete') mem[s].delete(k);
   if (!d) return op === 'get' ? mem[s].get(k) : op === 'getAll' ? [...mem[s].values()] : undefined;
   return new Promise(r => { try { const x = d.transaction(s, op === 'get' || op === 'getAll' ? 'readonly' : 'readwrite'), q = op === 'put' ? x.objectStore(s).put(v, k) : op === 'getAll' ? x.objectStore(s).getAll() : x.objectStore(s)[op](k);
-    if (op.startsWith('get')) { q.onsuccess = () => r(q.result ?? (op === 'get' ? mem[s].get(k) : [])); q.onerror = () => { st0.lost = true; r(op === 'get' ? mem[s].get(k) : [...mem[s].values()]); }; }
-    else { x.oncomplete = () => { if (op === 'put' && s !== 'books') mem[s].delete(k); r(true); }; x.onerror = x.onabort = () => r(false); } } catch { st0.lost = true; r(op === 'get' ? mem[s].get(k) : op === 'getAll' ? [...mem[s].values()] : false); } });
+    if (op.startsWith('get')) { q.onsuccess = () => r(q.result ?? (op === 'get' ? mem[s].get(k) : [])); q.onerror = () => { const t = retry(q.error); if (!t) st0.lost = true; r(t || (op === 'get' ? mem[s].get(k) : [...mem[s].values()])); }; }
+    else { x.oncomplete = () => { if (op === 'put' && s !== 'books') mem[s].delete(k); r(true); }; x.onabort = () => r(retry(x.error || q.error) || false); } } catch (e) { const t = retry(e); if (!t) st0.lost = true; r(t || (op === 'get' ? mem[s].get(k) : op === 'getAll' ? [...mem[s].values()] : false)); } });
 }
 const LS = { get(k, d) { try { return JSON.parse(localStorage.getItem('lr.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('lr.' + k, JSON.stringify(v)); } catch {} } };
 const pref = Object.assign({ room: 'day', fs: 20, font: 'Literata', lh: 1.6, trim: true, two: true, sync: true, goal: 10, auto: LS.get('pref', { room: 'day' }).room === 'day' }, LS.get('pref', {}));
@@ -50,13 +58,13 @@ const SAMPLE_COVER = 'data:image/svg+xml,' + encodeURIComponent(SVGC);
 let books = [], cur = null;
 const hour = () => new Date().getHours(), roomNow = () => { if (!pref.auto) return pref.room; const h = hour(); return h >= 5 && h < 11 ? 'morning' : h >= 11 && h < 17 ? 'day' : h >= 17 && h < 21 ? 'fire' : 'night'; };
 const byDate = () => books.sort((a, b) => (b.opened || b.added) - (a.opened || a.added));
-const save = (b, push = true) => { if (push) b.dirty = 1; const c = { ...b }; delete c.cloudOnly; if (!b.cloudOnly) st('books', 'put', b.id, c).then(ok => { if (ok === false && !st0.lost && !save.warned) { save.warned = 1; toast('This device is low on space, so your place may not be kept.'); } }); if (push) Cloud.push(b); };
+const save = (b, push = true) => { if (push) b.dirty = 1; if (!b.cloudOnly) save.q = (save.q || Promise.resolve()).then(async () => { const r = await st('books', 'get', b.id); if (!books.includes(b)) return; if (r && r !== b) merge(b, r); const c = { ...b }; delete c.cloudOnly; delete c.elsewhere; if (await st('books', 'put', b.id, c) === false && !st0.lost && !save.warned) { save.warned = 1; toast('This device is low on space, so your place may not be kept.'); } }).catch(console.warn); if (push) Cloud.push(b); };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const hid = h => h.id ||= h.box ? 'x' + h.src + h.box.map(v => v.toFixed(3)).join('') : 'h' + h.a + '-' + h.b, mid = m => m.id ||= 'm' + m.src + '-' + m.off;
 // bring another device's copy of a book together with this one, losing nothing from either
-function merge(b, r) { const gone = b.gone = [...new Set([...(b.gone || []), ...(r.gone || [])])].slice(-400); const join = (x = [], y = [], f) => { const M = new Map(); for (const h of [...x, ...y]) { const k = f(h); if (gone.includes(k)) continue; const o = M.get(k); if (!o || (h.at || 0) > (o.at || 0)) M.set(k, h); } return [...M.values()]; };
+function merge(b, r) { const gone = b.gone = [...new Set([...(b.gone || []), ...(r.gone || [])])].slice(-5000); const join = (x = [], y = [], f) => { const M = new Map(); for (const h of [...x, ...y]) { const k = f(h); if (gone.includes(k)) continue; const o = M.get(k); if (!o || (h.at || 0) > (o.at || 0)) M.set(k, h); } return [...M.values()]; };
   b.hls = join(b.hls, (r.hls || []).map(h => ({ ...h })), hid); b.marks = join(b.marks, (r.marks || []).map(m => ({ ...m })), mid);
-  if ((r.placeAt || r.updated || 0) > (b.placeAt || 0)) { if (b === cur) b.elsewhere = { src: r.src, off: r.off, tv: r.tv }; else for (const k of ['src', 'off', 'frac', 'done', 'last', 'rd', 'placeAt', 'tv']) if (r[k] !== undefined) b[k] = r[k]; }
+  if ((r.placeAt || r.updated || 0) > (b.placeAt || 0)) { if (b === cur) b.elsewhere = { src: r.src, off: r.off, tv: r.tv }; else for (const k of ['src', 'off', 'frac', 'done', 'last', 'rd', 'placeAt', 'tv']) if (r[k] !== undefined) b[k] = r[k]; else if (k === 'done') b.done = false; }
   if ((r.metaAt || 0) > (b.metaAt || 0)) for (const k of ['title', 'author', 'cover', 'art', 'metaAt']) if (r[k] !== undefined) b[k] = r[k];
   b.total = Math.max(b.total || 0, r.total || 0); b.asset = b.asset || r.asset; b.parts ||= r.parts; b.words ??= r.words; b.opened = Math.max(b.opened || 0, r.opened || 0) || undefined; return b; }
 function dropLocal(b) { books = books.filter(x => x !== b); for (const s of ['books', 'files']) st(s, 'delete', b.id); st('text', 'delete', b.id + '@2'); }
@@ -94,7 +102,8 @@ class CMaps { async fetch({ name }) { return { cMapData: await pack('cmaps.json'
 const PW = new Map();
 const pdfOpen = (buf, key) => { const t = pdfjsLib.getDocument({ data: new Uint8Array(buf.slice(0)), isEvalSupported: false, useWorkerFetch: false, cMapUrl: 'pack', cMapPacked: true, standardFontDataUrl: 'pack', CMapReaderFactory: CMaps, StandardFontDataFactory: StdFonts }); let tried = false; t.onPassword = async (cb, why) => { if (!tried && PW.has(key)) { tried = true; return cb(PW.get(key)); } busy(null); const p = await ask({ title: why === 2 ? 'That password didn’t work' : 'This PDF is locked', text: 'Enter the password the PDF came with.', input: { type: 'password', label: 'PDF password' }, buttons: [['Cancel', null], ['Unlock', true, 1]] }); if (p == null) t.destroy(); else { PW.set(key, p); cb(p); } }; return t.promise; };
 const isEpub = f => /epub/i.test(f.type) || /\.epub$/i.test(f.name), bare = n => n.replace(/\.(pdf|epub)$/i, '').replace(/[_]+/g, ' ').trim();
-async function addFiles(fs) {
+const addFiles = fs => addFiles.q = (addFiles.q || Promise.resolve()).then(() => addEach(fs)).catch(console.warn);
+async function addEach(fs) {
   let last; for (const f of fs) {
     const ep = isEpub(f); if (!ep && !/pdf$/i.test(f.type) && !/\.pdf$/i.test(f.name)) { toast(`${f.name} isn’t a PDF or EPUB book, so it was skipped.`); continue; }
     const dup = books.find(b => b.file === f.name && b.size === f.size); if (dup && !dup.cloudOnly && await st('files', 'get', dup.id)) { last = dup; toast('That book is already on your shelf.'); continue; }
@@ -105,7 +114,7 @@ async function addFiles(fs) {
       b = { id: 'b' + uid(), file: f.name, size: f.size, frac: 0, src: 0, off: 0, marks: [], added: Date.now(), total: 0, ...b }; busy('Finding the cover', .75);
       if (d) found = await Covers.find(d); if (found) { b.cover = found; if (ep) b.art = true; }
       else { const web = await Covers.online(b.title, b.author); b.art = true; if (web) { b.cover = web; b.web = 1; } else { b.cover = await Covers.make(b); if (fs.length === 1) { busy(null); await Covers.choose(b, d, true); } } }
-      d?.destroy(); if (await st('files', 'put', b.id, keep) === false) toast('This device is short on space, so the book may not stay here.'); books.push(b); save(b, false); Cloud.upload(b, keep); last = b; if (b.web) toast('Found the cover online.');
+      d?.destroy(); if (await st('files', 'put', b.id, keep) === false) { await st('files', 'delete', b.id); busy(null); toast(`There isn’t enough free space on this device for ${bare(f.name)}.`, null, null, 8000); continue; } books.push(b); save(b, false); Cloud.upload(b, keep); last = b; if (b.web) toast('Found the cover online.');
     } catch (e) { console.warn(e); toast(e?.locked ? `${bare(f.name)} is locked by the store it came from, so only that store’s app can open it.` : `${f.name} couldn’t be opened. It may be damaged or locked.`, null, null, 8000); }
     busy(null);
   }
@@ -116,7 +125,9 @@ addEventListener('dragover', e => { e.preventDefault(); document.body.classList.
 addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('drag'); addFiles([...e.dataTransfer.files]); });
 
 // nothing leaves this device
-const none = async () => {}, Cloud = { push() {}, flush() {}, upload: none, remove() {}, pushDays() {}, fresh: none, again() {} };
+const none = async () => {}, Cloud = { push() {}, flush() {}, upload: none, remove() {}, pushDays() {}, fresh: async b => { const r = await st('books', 'get', b.id); if (r) merge(b, r); },
+  // another window of the app may have changed the shelf
+  async again() { if (cur) return; const L = await st('books', 'getAll') || [], ids = new Set(L.map(r => r.id)); if (cur) return; books = books.filter(b => b.kind === 'text' || ids.has(b.id) || Date.now() - b.added < 60000); for (const r of L) { const b = books.find(x => x.id === r.id); if (b) merge(b, r); else books.push(r); } drawLib(); } };
 function elsewhere() { const e = cur?.elsewhere; if (!e) return; delete cur.elsewhere; cur.placeAt = Date.now(); if (e.src === cur.src && Math.abs((e.off || 0) - (cur.off || 0)) < 400) return; toast('You read further on another device.', 'Go there', () => jump(e.tv === 2 && e.off ? pageAt(e.src, e.off) : srcPage(e.src)), 9000); }
 
 /* ---------- reader ---------- */
@@ -364,8 +375,10 @@ $('bSearch').onclick = async () => { const f = el('input', { id: 'find', classNa
 /* listen */
 async function pageText(i) { if (i == null || !cur) return ''; if (isText()) return i ? flow.pages[i - 1].L.map(l => l.t + (l.h ? '.' : '') + (l.cap ? '' : ' ')).join('') : cur.title; if (paras) return paras.filter(p => p.p === i).map(p => p.t).join(' '); const tc = await (await doc.getPage(i + 1)).getTextContent(); return tc.items.map(x => x.str + (x.hasEOL ? ' ' : '')).join('').replace(/\s+/g, ' ').trim(); }
 let voice = null, talking = 0; const chunks = t => { const o = []; for (const s of t.match(/[^.!?]+[.!?]+["”’)]*\s*|[^.!?]+$/g) || []) { for (let k = 0; k < s.length; k += 900) { const p = s.slice(k, k + 900); if (o.length && (o[o.length - 1] + p).length < 900) o[o.length - 1] += p; else o.push(p); } } return o.filter(x => x.trim()); };
-const local = window.LRVoice || window.speechSynthesis && window.SpeechSynthesisUtterance && { job: 0, prime() { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); }, async speak(ls) { const S = speechSynthesis, me = ++this.job, off = () => Object.assign(Error('stopped'), { code: 'stopped' }); if (S.speaking || S.pending) { S.cancel(); await wait(200); } if (me !== this.job) throw off(); let w; try { await new Promise((r, j) => { let n = ls.length, idle = 0; w = setInterval(() => { idle = S.speaking || S.pending ? 0 : idle + 1; if (idle > 3) j(Error('silent')); }, 1000); for (const l of ls) { const u = new SpeechSynthesisUtterance(l.text); u.onend = () => --n || r(); u.onerror = e => j(/cancel|interrupt/.test(e.error) ? off() : e); S.speak(u); } }); } finally { clearInterval(w); } }, stop() { this.job++; speechSynthesis.cancel(); } };
-const seenVoices = () => { if (!voice && speechSynthesis.getVoices().length) { voice = local; $('bTts').hidden = false; } }; if (window.LRVoice) { voice = local; $('bTts').hidden = false; } else if (local) { seenVoices(); speechSynthesis.addEventListener?.('voiceschanged', seenVoices); }
+const local = window.LRVoice || window.speechSynthesis && window.SpeechSynthesisUtterance && { job: 0, prime() { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); }, async speak(ls) { const S = speechSynthesis, me = ++this.job, off = () => Object.assign(Error('stopped'), { code: 'stopped' }); if (S.speaking || S.pending) { S.cancel(); await wait(200); } if (me !== this.job) throw off(); let w; try { await new Promise((r, j) => { let n = ls.length, idle = 0; w = setInterval(() => { idle = S.speaking || S.pending ? 0 : idle + 1; if (idle > 3) j(Error('silent')); }, 1000); for (const l of ls) { const u = new SpeechSynthesisUtterance(l.text), v = ownVoice(); if (!v) return j(Error('no voice')); u.voice = v; u.lang = v.lang; u.onend = () => --n || r(); u.onerror = e => j(/cancel|interrupt/.test(e.error) ? off() : e); S.speak(u); } }); } finally { clearInterval(w); } }, stop() { this.job++; speechSynthesis.cancel(); } };
+// only a voice that lives on this device, so no page is sent anywhere
+const ownVoice = () => { const V = speechSynthesis.getVoices().filter(v => v.localService), l = (navigator.language || 'en').slice(0, 2); return V.find(v => v.default && v.lang.startsWith(l)) || V.find(v => v.lang.startsWith(l)) || V[0]; };
+const seenVoices = () => { if (!voice && ownVoice()) { voice = local; $('bTts').hidden = false; } }; if (window.LRVoice) { voice = local; $('bTts').hidden = false; } else if (local) { seenVoices(); speechSynthesis.addEventListener?.('voiceschanged', seenVoices); }
 $('hushBtn').onclick = () => stopTts(); const ttsUi = on => { $('hushBtn').hidden = !on; $('bTts').classList.toggle('on', on); $('bTts').lastElementChild.textContent = on ? 'Stop' : 'Listen'; };
 function stopTts() { if (!talking) return; talking = 0; ttsUi(false); try { voice?.stop(); } catch {} }
 $('bTts').onclick = async () => { if (talking) return stopTts(); voice?.prime?.(); const me = talking = Date.now(); ttsUi(true); try { while (talking === me) { const v = view; let t = ''; for (const i of L.double ? [leftP(v), rightP(v)] : [v]) t += ' ' + await pageText(i); lastAct = Date.now(); if (t.trim()) await voice.speak(chunks(t).map(text => ({ text }))).catch(e => { if (e?.code !== 'stopped' && !/cancel|interrupt/.test(e?.error)) throw e; }); if (talking !== me) break; if (view === v) { if (v >= maxView()) break; go(1); } while (turn) { if (document.hidden && turn.run) settle(); await wait(80); } await wait(150); } } catch (e) { if (talking === me && e?.code !== 'stopped') toast(e?.code === 'rate_limited' ? 'Listening needs a short rest. Try again in a minute.' : 'Reading aloud stopped.'); } if (talking === me) { talking = 0; ttsUi(false); try { voice.stop(); } catch {} } };
@@ -375,7 +388,9 @@ setInterval(() => { if (cur && pref.auto && $('read').dataset.room !== roomNow()
 
 /* start */
 const booted = (async () => { books = (await st('books', 'getAll')) || []; const no = LS.get('nostory', LS.get('nosample', 0) ? ['sample'] : []); for (const [id, title, words, k, p] of [['story3', 'Eleven Minutes Late', 430, 4, 2], ['story2', 'The Recipe With No Name', 440, 2, 0]]) if (!books.some(b => b.id === id) && !no.includes(id)) { const b = { id, kind: 'text', title, author: 'A short story', frac: 0, src: 0, off: 0, marks: [], mode: 'text', added: id === 'story2' ? .9 : .8, total: 0, words, art: true }; b.cover = await Covers.draw(b, k, p); books.push(b); save(b, false); }
-  if (!books.some(b => b.id === 'sample') && !no.includes('sample')) { const b = { id: 'sample', kind: 'text', title: 'The Lamp on Harbor Street', author: 'A short sample story', frac: 0, src: 0, off: 0, marks: [], mode: 'text', added: 1, total: 0, words: 690 }; books.push(b); } for (const b of books) if (b.id === 'sample') b.cover = SAMPLE_COVER; drawLib(); if (st0.lost) lostStore(); })();
+  if (!books.some(b => b.id === 'sample') && !no.includes('sample')) { const b = { id: 'sample', kind: 'text', title: 'The Lamp on Harbor Street', author: 'A short sample story', frac: 0, src: 0, off: 0, marks: [], mode: 'text', added: 1, total: 0, words: 690 }; books.push(b); } for (const b of books) if (b.id === 'sample') b.cover = SAMPLE_COVER; drawLib(); if (st0.lost) return lostStore();
+  // a book that was only half added when the app was closed leaves its file behind
+  for (const k of await st0('files', 'getAllKeys') || []) { const id = String(k).split('#')[0]; if (/^b/.test(id) && !books.some(b => b.id === id) && Date.now() - parseInt(id.slice(1, 9), 36) > 864e5) st0('files', 'delete', k); } })();
 window.reader = { booted, addFiles, shut: () => cur && shut(), quiet: stopTts, st, busy, toast, save, drawLib, get books() { return books; }, get days() { return days; }, addDays: d => { for (const [k, v] of Object.entries(d || {})) if (/^\d{4}-\d\d-\d\d$/.test(k) && +v > (days[k] || 0)) days[k] = +v; LS.set('days', days); },
-  take: async (r, body) => { let b = books.find(x => x.id === r.id) || (r.size && books.find(x => x.file === r.file && x.size === r.size)); if (body) await st('files', 'put', b ? b.id : r.id, body); if (b) merge(b, r); else if (body) books.push(b = { ...r, marks: r.marks || [] }); if (b) save(b); }, hold, toc, open, go, jump, setMode, pref, get s() { return { view, N, turn, zoom, L, cur, chapters, paras }; }, peek(t, tilt, d = 1) { start(d); turn.t = t; turn.tilt = tilt; redraw(); }, unpeek() { turn = null; redraw(); } };
+  take: async (r, body) => { let b = books.find(x => x.id === r.id) || (r.size && books.find(x => x.file === r.file && x.size === r.size)); if (b && b.kind !== r.kind) throw Error('other kind'); if (body && !(b && await st('files', 'get', b.id))) { const id = b ? b.id : r.id; if (await st('files', 'put', id, await body()) === false) { await st('files', 'delete', id); return false; } } if (b) merge(b, r); else if (body) books.push(b = r); if (b) save(b); return true; }, hold, toc, open, go, jump, setMode, pref, get s() { return { view, N, turn, zoom, L, cur, chapters, paras }; }, peek(t, tilt, d = 1) { start(d); turn.t = t; turn.tilt = tilt; redraw(); }, unpeek() { turn = null; redraw(); } };
 }

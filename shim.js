@@ -2,6 +2,6 @@
 (() => {
   const ask = (n, ...a) => webkit.messageHandlers.phone.postMessage([n, ...a]);
   const go = n => (...a) => { ask(n, ...a).catch(() => {}); return true; };
-  window.LRNative = { ios: true, ready: go('ready'), awake: go('awake'), bars: go('bars'), hush: go('hush'), speak: go('speak'), update() {}, version: () => '__VERSION__',
+  window.LRNative = { ios: true, ready: go('ready'), awake: go('awake'), bars: go('bars'), hush: go('hush'), restart: go('restart'), speak: go('speak'), update() {}, version: () => '__VERSION__',
     fileStart: n => ask('fileStart', n), filePart: b => ask('filePart', b), fileEnd: go('fileEnd'), scan: () => ask('scan') };
 })();
