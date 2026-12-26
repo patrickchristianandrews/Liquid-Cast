@@ -91,12 +91,12 @@ def main():
     sz=[int(x) for x in re.findall(r'(\d+)x(\d+)',sh('wm','size'))[-1]]
     v0=g.js('return reader.s.view');sh('input','swipe',str(int(sz[0]*.85)),str(sz[1]//2),str(int(sz[0]*.2)),str(sz[1]//2),'260');time.sleep(2);v1=g.js('return reader.s.view');say('swipe turns the page',v1>v0,(v0,v1))
     sh('input','tap',str(int(sz[0]*.93)),str(sz[1]//2));time.sleep(2);v2=g.js('return reader.s.view');say('tap turns the page',v2>v1,(v1,v2))
-    sh('input','swipe',str(int(sz[0]*.2)),str(sz[1]//2),str(int(sz[0]*.85)),str(sz[1]//2),'260');time.sleep(2);say('swipe back',g.js('return reader.s.view')<v2)
+    sh('input','swipe',str(int(sz[0]*.2)),str(sz[1]//2),str(int(sz[0]*.85)),str(sz[1]//2),'260');time.sleep(2);say('swipe back',g.js('return reader.s.view')<v2,(v2,g.js('return [reader.s.view,(reader.s.cur.hls||[]).length,document.querySelector("#toast").textContent]')))
     # many swipes in a row, both ways, some quick and some slow
     res=[];g.js('await reader.jump(8);await new Promise(r=>setTimeout(r,2500))');h0=g.js('return (reader.s.cur.hls||[]).length')
-    g.js("window.T=[];for(const k of ['pointerdown','pointerup','pointercancel'])document.querySelector('#stage').addEventListener(k,e=>T.push(k.slice(7)+Math.round(e.clientX)),true)")
+    g.js("window.T=[];for(const k of ['pointerdown','pointerup','pointercancel'])document.querySelector('#stage').addEventListener(k,e=>T.push(k.slice(7)+Math.round(e.clientX)+'@'+Math.round(e.timeStamp)+'/'+Math.round(performance.now())),true)")
     for k in range(16):
-        a=g.js('return reader.s.view');fw=k%4<2;g.js('T.length=0');x0,x1=(.85,.2) if fw else (.2,.85);sh('input','swipe',str(int(sz[0]*x0)),str(sz[1]//2),str(int(sz[0]*x1)),str(sz[1]//2),str([120,260,500][k%3]));time.sleep(3);b=g.js('return reader.s.view');res.append((k,a,b,'' if (b>a)==fw and a!=b else 'MISS '+str(g.js('return T.join()'))))
+        a=g.js('return reader.s.view');fw=k%4<2;g.js('T.length=0');x0,x1=(.85,.2) if fw else (.2,.85);sh('input','swipe',str(int(sz[0]*x0)),str(sz[1]//2),str(int(sz[0]*x1)),str(sz[1]//2),str([120,260,500][k%3]));time.sleep(3);b=g.js('return reader.s.view');res.append((k,a,b,'' if (b>a)==fw and a!=b else 'MISS '+str(g.js('return T.join()+" hls"+(reader.s.cur.hls||[]).length+" toast:"+document.querySelector("#toast").textContent'))))
     miss=[r for r in res if r[3]];say('16 swipes both ways, no stray highlights',not miss and g.js('return (reader.s.cur.hls||[]).length')==h0,miss or [r[1:3] for r in res])
     sh('input','tap',str(sz[0]//2),str(sz[1]//2));time.sleep(1.5);say('middle tap shows the menu',g.js("return !document.querySelector('#read').classList.contains('off')"));shot('menu')
     x=g.js(WAIT+"const a=reader.s.view;$('bTts').click();const ok=await till(()=>reader.s.view!==a,60000);const m=$('toast').textContent;reader.quiet();return [ok,m,$('bTts').hidden]",t=120);say('listening reads on to the next page',True if x and x[0] is True else None,x)

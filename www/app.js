@@ -263,7 +263,9 @@ const hint = m => { $('hint').textContent = m; $('hint').hidden = false; }, hide
 const P = new Map(); let holdT, g0 = null, tapT = 0, tapTimer;
 const stage = $('stage');
 // press and hold: only when the finger really stayed put. A busy phone reports movement late, so after any hiccup it looks again before deciding
-const still = (G, ms, again) => { const due = performance.now() + ms; holdT = setTimeout(() => { if (g0 !== G || G.on || G.mv || G.far || P.size !== 1 || turn) return; const late = performance.now() - due > 50; if (late || again) return requestAnimationFrame(() => { if (g0 === G) still(G, late ? 220 : 30, late); }); G.on = 1; G.held = true; hideHint(); hold(G.x, G.y); }, ms); };
+const still = (G, ms, again) => { const due = performance.now() + ms; holdT = setTimeout(() => { if (g0 !== G || G.on || G.mv || G.far || P.size !== 1 || turn) return; const late = performance.now() - due > 50; if (late || again) return requestAnimationFrame(() => { if (g0 === G) still(G, late ? 220 : 30, late); }); G.on = 1; G.held = true; hideHint(); G.mark = hold(G.x, G.y).catch(() => {}); }, ms); };
+// the finger had moved or lifted in time after all, and the phone only said so late: take the highlight back
+const unhold = G => { G.held = false; G.on = 0; G.far = 1; $('toast').hidden = true; if (!$('panel').hidden) closePanel(); G.mark?.then(h => { if (h && cur) { dropHl(h); $('toast').hidden = true; } }); };
 stage.addEventListener('pointerdown', e => { lastAct = Date.now(); if (!cur || e.button || P.size > 1) return; try { stage.setPointerCapture(e.pointerId); } catch {} P.set(e.pointerId, [e.clientX, e.clientY]); clearTimeout(holdT); const x = e.clientX, y = e.clientY, now = e.timeStamp;
   if (P.size === 2) { if (stroke) strokeEnd(false); if (turn && !turn.run && g0?.on) return; if (turn) { if (!turn.run) turn.end = turn.d > 0 ? 0 : 1; settle(); } const [a, b] = [...P.values()]; g0 = { pinch: 1, d: Math.max(20, Math.hypot(a[0] - b[0], a[1] - b[1])), z: [...zoom], mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2 }; return; }
   if (marking) { g0 = { id: e.pointerId, x, y, t: now, pen: 1, z: [...zoom] }; strokeStart(x, y); return; }
@@ -272,7 +274,7 @@ stage.addEventListener('pointerdown', e => { lastAct = Date.now(); if (!cur || e
   still(g0, 560, 1); });
 stage.addEventListener('touchstart', e => { const x = e.touches[0].clientX; if (e.touches.length === 1 && e.cancelable && (x < 30 || x > innerWidth - 30)) e.preventDefault(); }, { passive: false });
 const lift = () => { try { navigator.vibrate?.(5); } catch {} };
-stage.addEventListener('pointermove', e => { if (!P.has(e.pointerId) || !g0 || g0.held) return; P.set(e.pointerId, [e.clientX, e.clientY]); const G = g0, X = e.clientX;
+stage.addEventListener('pointermove', e => { if (!P.has(e.pointerId) || !g0) return; if (g0.held) { if (e.timeStamp - g0.t > 560 || Math.hypot(e.clientX - g0.x, e.clientY - g0.y) < 12) return; unhold(g0); } P.set(e.pointerId, [e.clientX, e.clientY]); const G = g0, X = e.clientX;
   if (G.pinch) { if (P.size < 2) return; const [a, b] = [...P.values()], z = clamp(G.z[0] * Math.hypot(a[0] - b[0], a[1] - b[1]) / G.d, 1, 5), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, k = z / G.z[0], cx = L.vw / 2, cy = L.vh / 2; setZoom(z, mx - cx - (G.mx - cx - G.z[1]) * k, my - cy - (G.my - cy - G.z[2]) * k); return; }
   if (e.pointerId !== G.id) return; const dx = X - G.x, dy = e.clientY - G.y, n = e.timeStamp, far = Math.hypot(dx, dy); if (far > 4) { G.far = 1; clearTimeout(holdT); }
   if (G.pen) { if (far > 8) G.on = 1; if (G.on) strokeMove(X, e.clientY); return; }
@@ -286,7 +288,7 @@ stage.addEventListener('pointermove', e => { if (!P.has(e.pointerId) || !g0 || g
     // the free edge of the paper eases under the finger, then stays there
     const edge = turn.d > 0 ? w : -w, gap = edge - (G.x - L.ox), k = clamp(Math.abs(dx) / Math.max(90, Math.abs(gap) * .6), 0, 1), at = X - L.ox + gap * (1 - k * k * (3 - 2 * k)); turn.t = clamp((w - at) / (2 * w), 0, 1); }
   turn.tilt = clamp((e.clientY - L.oy - L.ph / 2) / L.ph * 1.3, -.6, .6); if (Math.abs(turn.tilt) < .12) turn.tilt = .12 * (turn.tilt < 0 ? -1 : 1); redraw(); });
-function up(e) { if (!P.delete(e.pointerId) || !g0) return; const g = g0, off = e.type === 'pointercancel'; if (g.pinch) { if (!P.size) g0 = null; if (zoom[0] < 1.3) resetZoom(); else sharpen(); return; } if (e.pointerId !== g.id) return; clearTimeout(holdT); g0 = null; if (g.held) return;
+function up(e) { if (!P.delete(e.pointerId) || !g0) return; const g = g0, off = e.type === 'pointercancel'; if (g.pinch) { if (!P.size) g0 = null; if (zoom[0] < 1.3) resetZoom(); else sharpen(); return; } if (e.pointerId !== g.id) return; clearTimeout(holdT); if (g.held && !off && e.timeStamp - g.t < 450) unhold(g); g0 = null; if (g.held) return;
   if (g.pen) { strokeEnd(g.on && !off); if (!g.on && !off) tap(e.clientX, e.clientY); return; }
   if (g.grab != null && !g.on) { turn.end = g.grab; settle(); } if (!g.on) { if (!off && !g.mv && e.timeStamp - g.t < 600) tap(e.clientX, e.clientY); return; }
   if (g.fin) { if (g.dx < -40 && !off) finish(); return; } if (!g.ok || !turn) return;
@@ -323,7 +325,7 @@ function addHl(h) { h.id = uid(); drawn.push(h.id); h.at = Date.now(); const kee
 async function hold(x, y) { const b = cur, p = onPage(x, y); if (p.i == null || p.x < 0 || p.x > L.pw || p.y < 0 || p.y > L.ph) return; if (!paras) { toast('Getting the text ready. Try again in a moment.'); extract(b, () => {}).catch(() => {}); return; }
   const m = await pageMap(p.i), o = m?.at(p.x, p.y); if (cur !== b) return; if (o == null) { toast(isText() ? 'Press and hold on a sentence to highlight it.' : 'No words there.', isText() ? null : 'Use the highlighter', pen, 5000); return; }
   let h = (cur.hls || []).find(h => !h.box && o >= h.a && o < h.b);
-  if (!h) { const k = paraAt(o), q = paras[k], z = o - offs[k]; let a = 0, e = q.t.length; for (const m of q.t.matchAll(/[^.!?]+(?:[.!?]+["”’)\]]*\s*|$)/g)) if (z >= m.index && z < m.index + m[0].length) { a = m.index; e = a + m[0].trimEnd().length; break; } while (q.t[a] === ' ') a++; h = addHl({ a: offs[k] + a, b: offs[k] + e, src: srcOf(o, p.i), t: q.t.slice(a, e).trim(), n: '', c: pref.ink || 0 }); toast('Highlighted', 'Add note', () => cur && mark(h), 5000, 'Undo', () => cur && dropHl(h)); return; }
+  if (!h) { const k = paraAt(o), q = paras[k], z = o - offs[k]; let a = 0, e = q.t.length; for (const m of q.t.matchAll(/[^.!?]+(?:[.!?]+["”’)\]]*\s*|$)/g)) if (z >= m.index && z < m.index + m[0].length) { a = m.index; e = a + m[0].trimEnd().length; break; } while (q.t[a] === ' ') a++; h = addHl({ a: offs[k] + a, b: offs[k] + e, src: srcOf(o, p.i), t: q.t.slice(a, e).trim(), n: '', c: pref.ink || 0 }); toast('Highlighted', 'Add note', () => cur && mark(h), 5000, 'Undo', () => cur && dropHl(h)); return h; }
   mark(h); }
 async function hlAt(x, y) { if (!cur.hls?.length) return null; const p = onPage(x, y); if (p.i == null || p.x < 0 || p.x > L.pw) return null; const m = await pageMap(p.i); if (!m) return null; if (m.f) { const [u, v] = unit(m.f, p.x, p.y); const q = cur.hls.find(h => boxOn(h, p.i) && u >= h.box[0] && u <= h.box[2] && v >= h.box[1] && v <= h.box[3]); if (q) return q; } const o = paras ? m.at(p.x, p.y) : null; return o == null ? null : cur.hls.find(h => !h.box && o >= h.a && o < h.b); }
 // boxes are kept as fractions of the printed page, so they stay put at any size
