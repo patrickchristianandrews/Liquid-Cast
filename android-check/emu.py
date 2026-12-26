@@ -30,11 +30,11 @@ class Page:
     def link(s,tries=40):
         for _ in range(tries):
             try:
-                pid=sh('pidof',P).split()[0];adb('forward','--remove-all');adb('forward','tcp:9222',f'localabstract:webview_devtools_remote_{pid}')
+                pid=sh('pidof',P).split()[0];adb('forward','--remove','tcp:9222');s.f=adb('forward','tcp:9222',f'localabstract:webview_devtools_remote_{pid}')
                 import urllib.request
                 L=json.load(urllib.request.urlopen('http://127.0.0.1:9222/json',timeout=4));L=[p for p in L if p['type']=='page' and 'index.html' in p['url']]
                 s.w=websocket.create_connection(L[0]['webSocketDebuggerUrl'],timeout=120,suppress_origin=True);return True
-            except Exception as e: s.e=e;time.sleep(2)
+            except Exception as e: s.e=f'{e!r} {getattr(s,"f","")}';time.sleep(2)
         return False
     def js(s,c,t=100):
         s.n+=1;s.w.settimeout(t);s.w.send(json.dumps({'id':s.n,'method':'Runtime.evaluate','params':{'expression':'(async()=>{'+c+'})()','awaitPromise':True,'returnByValue':True,'userGesture':True}}))
@@ -51,7 +51,8 @@ class Page:
             if len(b)==4 and b[2]-b[0]>200: 
                 pass
         x=adb('exec-out','cat','/sdcard/u.xml');m=re.search(r'class="android.webkit.WebView"[^>]*bounds="\[(\d+),(\d+)\]',x);return (int(m[1]),int(m[2])) if m else (0,0)
-def start(): sh('am','start','-W','-n',P+'/.MainActivity')
+def where(): return (re.findall(r'(?:mCurrentFocus|mFocusedApp|topResumedActivity)=([^\n]*)',sh('dumpsys','window')+sh('dumpsys','activity','activities'))[:2],[t or c for t,c,i,b in ui() if t or c][:14])
+def start(): return sh('am','start','-W','-n',P+'/.MainActivity')
 WAIT="const till=async(f,ms=30000)=>{const t=Date.now();while(Date.now()-t<ms){if(f())return true;await new Promise(r=>setTimeout(r,200))}return false};const $=i=>document.getElementById(i);"
 def main():
     os.makedirs(HERE+'/shots',exist_ok=True)
@@ -61,11 +62,12 @@ def main():
     say('install','Success' in adb('install','-r',HERE+'/one.apk',t=240),sh('getprop','ro.build.version.release'))
     for f in('Quiet Mill.pdf','Paper River.epub'): adb('push',f'{HERE}/{f}','/sdcard/Download/')
     sh('am','broadcast','-a','android.intent.action.MEDIA_SCANNER_SCAN_FILE','-d','file:///sdcard/Download/Paper%20River.epub');sh('settings','put','system','accelerometer_rotation','0')
-    adb('logcat','-c');start();time.sleep(8);shot('open')
+    adb('logcat','-c');start();time.sleep(12);shot('open')
     wv=re.search(r'versionName=([\d.]+)',sh('dumpsys','package','com.google.android.webview')) or re.search(r'versionName=([\d.]+)',sh('dumpsys','package','com.android.webview'));v=int(wv[1].split('.')[0]) if wv else 0
     if v and v<87:
         say(f'old WebView {v}: clear message, no crash',find('needs Android System WebView',exact=False) is not None);return
-    g=Page();say('app starts',g.link(),f'WebView {v} {getattr(g,"e","")}')
+    g=Page();ok=g.link();say('app starts',ok,f'WebView {v} {getattr(g,"e","")}')
+    if not ok: say('screen',None,(where(),sh('cat','/proc/net/unix','|','grep','devtools'),sh('dumpsys','webviewupdate')[:300]));return
     g.js("window.E=[];addEventListener('error',e=>E.push(e.message));addEventListener('unhandledrejection',e=>E.push(String(e.reason&&e.reason.message||e.reason)));localStorage.setItem('lr.hint','1')")
     say('first screen',True,g.js("await reader.booted;return JSON.stringify([LR.v,reader.books.length,innerWidth,innerHeight,!!document.createElement('canvas').getContext('webgl')])"))
     # pick real files with the phone's own file screen
@@ -76,7 +78,13 @@ def main():
             m=find('Show roots',tries=2)
             if m: tap(m);time.sleep(2);d=find('Downloads',tries=3);d and tap(d);time.sleep(3);b=find(name,tries=4,exact=False)
         shot('picker')
-        if b: tap(b);time.sleep(3)
+        if b: tap(b);time.sleep(4)
+        w=where()
+        if 'documentsui' in str(w[0]).lower():
+            o=find('Open','Select','OPEN','SELECT',tries=2)
+            if o: tap(o);time.sleep(4);w=where()
+            else: sh('input','keyevent','66');time.sleep(3);w=where()
+        say('back in the app after picking','documentsui' not in str(w[0]).lower(),w)
         return bool(b)
     say('file screen shows the EPUB',pick('Paper River'))
     say('EPUB opens',(lambda x:x and 'Paper River' in str(x))(g.js(WAIT+"await till(()=>reader.s.cur&&reader.s.N>1);return document.querySelector('#ttl').textContent")),g.js("return JSON.stringify([reader.s.N,$_=document.querySelector('#toast').textContent])"));time.sleep(3);shot('book')
