@@ -45,7 +45,10 @@ LR.scan = async found => {
 
 /* ---- only inside the phone and tablet apps ---- */
 if (N) {
-  LR.back = () => { const d = $('dlg'); if (d.open) { d.close(); return true; } if (!$('busy').hidden) return true; if (!$('read').hidden) { dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); return true; } return false; };
+  LR.back = () => { const d = $('dlg'); if (d.open) { d.close(); return true; } if (!$('busy').hidden) { if (!$('busyX').hidden) $('busyX').click(); return true; } if (!$('read').hidden) { dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); return true; } if (!$('ear').hidden) { Ear.hide(); return true; } if (!$('find').hidden) { Find.back(); return true; } return false; };
+  LR.key = k => Ear.key(k); LR.seek = t => Ear.seek(t); LR.unplugged = () => { R.quiet(); Ear.pause(); };
+  // a link shared from the browser is shown first, so nothing is fetched until the reader says so
+  LR.link = u => line = line.then(async () => { await R.booted; if (!$('read').hidden) R.shut(); if ($('dlg').open) $('dlg').close(); if (!$('ear').hidden) Ear.hide(); Find.show(); Find.paste(u); });
   const sure = () => new Promise(r => { const d = $('dlg'); let y = false; d.replaceChildren(el('h2', { textContent: 'Add this shelf?' }), el('p', { textContent: 'The books, places and highlights in this file will be added to your shelf. Nothing you have is erased.' }), el('div', { className: 'bs' }, el('button', { textContent: 'Not now', onclick: () => d.close() }), el('button', { className: 'main', textContent: 'Add them', onclick: () => { y = true; d.close(); } }))); d.onclose = () => { d.onclose = null; r(y); }; if (!d.open) d.showModal(); });
   // books opened from Files, email or a browser, one batch at a time
   let line = Promise.resolve(); LR.incoming = L => line = line.then(async () => { await R.booted; const fs = []; let zip = null; R.busy('Getting your book', .1);

@@ -33,7 +33,7 @@ let teal = UIColor(red: 12 / 255, green: 70 / 255, blue: 80 / 255, alpha: 1)
 /// New versions of the reader's pages, kept beside the ones that came with the app and used the next time it opens.
 /// Only packs signed with the owner's private key are accepted. If one ever fails to start, the app goes back to its own pages.
 final class Pack {
-    static let shell = 1, key = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEGvRa1C818PmBccqzwi7XkLCKBxNrUeCx6rroFx9eOHYCVG6pA4aTCi0pZTx07kY68kaAPMEcyIYGh8x8+PaEDw==", list = URL(string: "https://lucidfluid.com/updates.json")!, from = "https://lucidfluid.com/"
+    static let shell = 2, key = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEGvRa1C818PmBccqzwi7XkLCKBxNrUeCx6rroFx9eOHYCVG6pA4aTCi0pZTx07kY68kaAPMEcyIYGh8x8+PaEDw==", list = URL(string: "https://lucidfluid.com/updates.json")!, from = "https://lucidfluid.com/"
     private let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("pages", isDirectory: true)
     private let d = UserDefaults.standard, fm = FileManager.default
     private let built: Int
@@ -105,6 +105,7 @@ final class Files: NSObject, WKURLSchemeHandler {
 
     func webView(_ v: WKWebView, start t: WKURLSchemeTask) {
         guard let u = t.request.url else { return }
+        if u.path.hasPrefix("/_net") { return net.start(t) }
         let id = ObjectIdentifier(t as AnyObject)
         live.insert(id)
         var file: URL?
@@ -125,7 +126,52 @@ final class Files: NSObject, WKURLSchemeHandler {
             }
         }
     }
-    func webView(_ v: WKWebView, stop t: WKURLSchemeTask) { live.remove(ObjectIdentifier(t as AnyObject)) }
+    private let net = Net()
+    func webView(_ v: WKWebView, stop t: WKURLSchemeTask) { live.remove(ObjectIdentifier(t as AnyObject)); net.stop(t) }
+}
+
+/// Fetches public web addresses for the free library. Nothing about the reader is sent, and nothing on the home network can be reached.
+final class Net: NSObject, URLSessionDataDelegate {
+    private var jobs: [Int: WKURLSchemeTask] = [:], tasks: [ObjectIdentifier: URLSessionDataTask] = [:]
+    private lazy var session: URLSession = {
+        let c = URLSessionConfiguration.ephemeral
+        c.httpShouldSetCookies = false; c.httpCookieAcceptPolicy = .never; c.urlCache = nil; c.timeoutIntervalForRequest = 45; c.timeoutIntervalForResource = 6 * 3600
+        c.httpAdditionalHeaders = ["User-Agent": "LiquidReader/\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1") (+https://lucidfluid.com)", "Accept": "*/*"]
+        return URLSession(configuration: c, delegate: self, delegateQueue: .main)
+    }()
+    private func safe(_ u: URL?) -> URL? {
+        guard let u = u, var c = URLComponents(url: u, resolvingAgainstBaseURL: true) else { return nil }
+        if c.scheme == "http" { c.scheme = "https" }
+        let h = (c.host ?? "").lowercased()
+        guard c.scheme == "https", h.contains("."), !h.contains(":"), !h.hasSuffix(".local"), !h.hasSuffix(".localhost"), h.range(of: "^[0-9.]+$", options: .regularExpression) == nil else { return nil }
+        return c.url
+    }
+    private func end(_ t: WKURLSchemeTask, _ status: Int) { t.didReceive(HTTPURLResponse(url: t.request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Length": "0"])!); t.didFinish() }
+    func start(_ t: WKURLSchemeTask) {
+        let s = t.request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }?.queryItems?.first { $0.name == "u" }?.value
+        guard let u = safe(s.flatMap { URL(string: $0) ?? $0.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed).flatMap { URL(string: $0) } }) else { return end(t, 403) }
+        let d = session.dataTask(with: u)
+        jobs[d.taskIdentifier] = t; tasks[ObjectIdentifier(t as AnyObject)] = d
+        d.resume()
+    }
+    // the page changed its mind; answering after this would crash the app
+    func stop(_ t: WKURLSchemeTask) { if let d = tasks.removeValue(forKey: ObjectIdentifier(t as AnyObject)) { jobs[d.taskIdentifier] = nil; d.cancel() } }
+    func urlSession(_ s: URLSession, task: URLSessionTask, willPerformHTTPRedirection r: HTTPURLResponse, newRequest n: URLRequest, completionHandler done: @escaping (URLRequest?) -> Void) { done(safe(n.url).map { URLRequest(url: $0) }) }
+    func urlSession(_ s: URLSession, dataTask d: URLSessionDataTask, didReceive a: URLResponse, completionHandler done: @escaping (URLSession.ResponseDisposition) -> Void) {
+        guard let t = jobs[d.taskIdentifier], let r = a as? HTTPURLResponse else { return done(.cancel) }
+        var h = ["Content-Type": r.value(forHTTPHeaderField: "Content-Type") ?? "application/octet-stream", "Cache-Control": "no-store", "X-From": (r.url ?? t.request.url!).absoluteString]
+        if r.value(forHTTPHeaderField: "Content-Encoding") == nil, r.expectedContentLength > 0 { h["X-Length"] = String(r.expectedContentLength) }
+        if let c = r.value(forHTTPHeaderField: "Content-Disposition") { h["Content-Disposition"] = c }
+        let status = (300..<400).contains(r.statusCode) ? 403 : r.statusCode
+        t.didReceive(HTTPURLResponse(url: t.request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: h)!)
+        done(.allow)
+    }
+    func urlSession(_ s: URLSession, dataTask d: URLSessionDataTask, didReceive b: Data) { jobs[d.taskIdentifier]?.didReceive(b) }
+    func urlSession(_ s: URLSession, task d: URLSessionTask, didCompleteWithError e: Error?) {
+        guard let t = jobs.removeValue(forKey: d.taskIdentifier) else { return }
+        tasks[ObjectIdentifier(t as AnyObject)] = nil
+        if let e = e { t.didFailWithError(e) } else { t.didFinish() }
+    }
 }
 
 /// Stops the page from keeping the whole window alive.
@@ -146,7 +192,7 @@ final class Reader: UIViewController, WKNavigationDelegate, WKUIDelegate, AVSpee
     private var waiting: [(url: URL, name: String, type: String)] = []
     private var out: (url: URL, handle: FileHandle)?
     private let voice = AVSpeechSynthesizer()
-    private var speaking = 0
+    private var speaking = 0, playing = false
     private var lines: [ObjectIdentifier: Int] = [:]
 
     override var preferredStatusBarStyle: UIStatusBarStyle { light ? .darkContent : .lightContent }
@@ -160,6 +206,7 @@ final class Reader: UIViewController, WKNavigationDelegate, WKUIDelegate, AVSpee
         let c = WKWebViewConfiguration()
         c.setURLSchemeHandler(files, forURLScheme: Files.scheme)
         c.allowsInlineMediaPlayback = true
+        c.mediaTypesRequiringUserActionForPlayback = []
         c.suppressesIncrementalRendering = true
         c.userContentController.addScriptMessageHandler(Relay(self), contentWorld: .page, name: "phone")
         if let u = Bundle.main.url(forResource: "shim", withExtension: "js"), let s = try? String(contentsOf: u, encoding: .utf8) {
@@ -224,6 +271,14 @@ final class Reader: UIViewController, WKNavigationDelegate, WKUIDelegate, AVSpee
             await run("listen", "document.querySelector('#read').classList.remove('off');const v0=reader.s.view;document.querySelector('#bTts').click();const w0=Date.now();while(reader.s.view===v0&&Date.now()-w0<75000)await new Promise(r=>setTimeout(r,500));const t=document.querySelector('#bTts').innerText;reader.quiet();return JSON.stringify([t,v0,reader.s.view,document.querySelector('#toast').textContent,E])")
             await run("look", "document.querySelector('#read').classList.remove('off');document.querySelector('#bLook').click();await new Promise(r=>setTimeout(r,600));document.querySelector('.rooms button:nth-child(2)').click();return 1"); NSLog("TRIAL SHOT look"); await rest(4)
             await run("back to shelf", "reader.shut();await new Promise(r=>setTimeout(r,800));return JSON.stringify([reader.books.map(b=>b.title+' '+b.kind),E])")
+            await run("link", "const till=async(f,ms=60000)=>{const t=Date.now();while(Date.now()-t<ms){if(f())return true;await new Promise(r=>setTimeout(r,200))}return false};const $=i=>document.getElementById(i);Find.show();Find.fromLink('https://github.com/patrickchristianandrews/liquid-cast/raw/liquid-reader-iphone/android-check/River%20Link.epub');await till(()=>reader.s.cur&&reader.s.N>1);const r=[$('ttl').textContent,$('toast').textContent,$('dlg').innerText.slice(0,60)];reader.s.cur&&reader.shut();return JSON.stringify(r)")
+            await run("audiobook", "const till=async(f,ms=60000)=>{const t=Date.now();while(Date.now()-t<ms){if(f())return true;await new Promise(r=>setTimeout(r,200))}return false};const $=i=>document.getElementById(i);Find.hide();await Ear.open(await Ear.fromWeb({title:'Test Listen',author:'A Reader',key:'t',tracks:[1,2,3].map(k=>({t:'Part '+k,n:'p'+k,u:'https://github.com/patrickchristianandrews/liquid-cast/raw/liquid-reader-iphone/android-check/part'+k+'.mp3',d:0,z:0}))}));await till(()=>Ear.au.currentTime>1);await till(()=>Ear.b.tracks.every(t=>t.s));return JSON.stringify([Ear.on,Ear.au.currentTime,Ear.b.tracks.map(t=>[t.s,Math.round(t.d)]),$('earN').textContent,$('toast').textContent])")
+            NSLog("TRIAL SHOT player"); await rest(4)
+            await run("saved part plays", "const till=async(f,ms=60000)=>{const t=Date.now();while(Date.now()-t<ms){if(f())return true;await new Promise(r=>setTimeout(r,200))}return false};const $=i=>document.getElementById(i);Ear.key('next');await new Promise(r=>setTimeout(r,500));const ok=await till(()=>Ear.b.src===1&&Ear.au.currentTime>1,20000);return JSON.stringify([ok,Ear.au.src.slice(0,5),Ear.au.currentTime,Ear.au.error&&Ear.au.error.message,E])")
+            UIApplication.shared.perform(NSSelectorFromString("suspend")); await rest(25)
+            await run("put away for 25 seconds", "return JSON.stringify([document.hidden,Ear.on,Ear.b.src,Ear.au.currentTime])")
+            await run("own recording", "const till=async(f,ms=60000)=>{const t=Date.now();while(Date.now()-t<ms){if(f())return true;await new Promise(r=>setTimeout(r,200))}return false};const $=i=>document.getElementById(i);Ear.pause();const f=await(await fetch('/_net/?u='+encodeURIComponent('https://github.com/patrickchristianandrews/liquid-cast/raw/liquid-reader-iphone/android-check/My%20Recording.mp3'))).blob();Shelf.addFiles([new File([f],'My Recording.mp3',{type:'audio/mpeg'})]);const ok=await till(()=>Ear.b.title!=='Test Listen'&&Ear.au.currentTime>0,20000);const r=[ok,Ear.b.title,Ear.b.tracks[0].d];Ear.pause();Ear.hide();return JSON.stringify(r)")
+            await run("not allowed inside", "const s=[];for(const u of ['https://192.168.1.1/','https://localhost/','file:///etc/hosts','https://10.0.0.1:8080/x'])s.push((await fetch('/_net/?u='+encodeURIComponent(u))).status);return s.join()")
             await run("move", "document.querySelector('#move').click();return 1"); NSLog("TRIAL SHOT move"); await rest(4)
             await run("save", "document.querySelector('#dlg').close();document.querySelector('#move').click();await new Promise(r=>setTimeout(r,300));[...document.querySelectorAll('#dlg button')].find(b=>b.textContent==='Save a file').click();await new Promise(r=>setTimeout(r,3000));const m=document.querySelector('#dlg').innerText;[...document.querySelectorAll('#dlg button')].find(b=>b.textContent==='Send').click();await new Promise(r=>setTimeout(r,8000));return JSON.stringify([m,E])")
             NSLog("TRIAL sheet = %@", String(describing: presentedViewController.map { type(of: $0) }))
@@ -290,6 +345,11 @@ final class Reader: UIViewController, WKNavigationDelegate, WKUIDelegate, AVSpee
             speak(id, l); reply(true, nil)
         case "restart": hush(); files.pack = Pack(); begin(); reply(true, nil)
         case "hush": hush(); reply(true, nil)
+        // an audiobook goes on with the screen off, and through the silent switch
+        case "media":
+            let on = (a.first as? String ?? "").contains("\"on\":true")
+            if on != playing { playing = on; if on { try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio); try? AVAudioSession.sharedInstance().setActive(true) } }
+            reply(true, nil)
         case "fileStart":
             let n = String((a.first as? String ?? "Shelf.zip").filter { $0.isLetter || $0.isNumber || " ._-".contains($0) })
             try? out?.handle.close()
@@ -332,8 +392,10 @@ final class Reader: UIViewController, WKNavigationDelegate, WKUIDelegate, AVSpee
         for t in l { let u = AVSpeechUtterance(string: t); lines[ObjectIdentifier(u)] = id; voice.speak(u) }
     }
     private func hush() {
+        let was = speaking != 0
         speaking = 0; lines = [:]
         voice.stopSpeaking(at: .immediate)
+        guard was, !playing else { return }
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
     func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) {

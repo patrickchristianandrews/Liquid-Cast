@@ -24,6 +24,8 @@ const Covers = (() => {
   function artful(c) { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let col = 0, deep = 0, n = 0; for (let i = 0; i < d.length; i += 28) { const a = Math.max(d[i], d[i + 1], d[i + 2]), b = Math.min(d[i], d[i + 1], d[i + 2]); n++; if (a - b > 34) col++; if (a < 110) deep++; } return col / n > .09 || deep / n > .28; }
   async function find(d) { for (let n = 1; n <= Math.min(3, d.numPages); n++) try { const c = await page(d, n); if (artful(c)) return jpg(c); } catch (e) { console.warn(e); } return null; }
   async function fromPicture(f) { const u = URL.createObjectURL(f); try { const im = new Image(); im.src = u; await im.decode(); const r = im.width / im.height, c = el('canvas', { width: W, height: r > .8 || r < .5 ? H : Math.round(W / r) }), g = c.getContext('2d'), k = Math.max(c.width / im.width, c.height / im.height); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.drawImage(im, (c.width - im.width * k) / 2, (c.height - im.height * k) / 2, im.width * k, im.height * k); return jpg(c); } finally { URL.revokeObjectURL(u); } }
+  // audiobook pictures are square: the whole picture is shown, on a soft enlarged copy of itself
+  async function framed(f) { const u = URL.createObjectURL(f); try { const im = new Image(); im.src = u; await im.decode(); const r = im.width / im.height; if (r < .8) return fromPicture(f); const c = el('canvas', { width: W, height: H }), g = c.getContext('2d'), t = el('canvas', { width: 12, height: 18 }), q = t.getContext('2d'), k = Math.max(12 / im.width, 18 / im.height); q.drawImage(im, (12 - im.width * k) / 2, (18 - im.height * k) / 2, im.width * k, im.height * k); g.imageSmoothingQuality = 'high'; g.drawImage(t, 0, 0, W, H); g.fillStyle = '#04202866'; g.fillRect(0, 0, W, H); const h = W / r; g.shadowColor = '#0009'; g.shadowBlur = 40; g.drawImage(im, 0, (H - h) / 2, W, h); return jpg(c); } finally { URL.revokeObjectURL(u); } }
   // looks the real cover up by title and author in Open Library's free catalogue. Only a confident match counts.
   let net = navigator.onLine !== false; const norm = s => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/&/g, ' and ').split(/[:(–—]/)[0].replace(/^(the|a|an) /, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   async function online(t, a, ms = 6000) { if (!net || norm(t).length < 3) return null; const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), ms), last = s => norm(s).split(' ').pop();
@@ -57,5 +59,5 @@ const Covers = (() => {
       if (d) (async () => { for (let n = 1; n <= Math.min(8, d.numPages) && dl.open; n++) try { const u = jpg(await page(d, n, 400)); if (dl.open && pages.isConnected) tile(u, 'Page ' + n, n !== 1, pages, false); } catch {} })().catch(() => {});
     });
   }
-  return { find, make, choose, draw, online, fromPicture };
+  return { find, make, choose, draw, online, fromPicture, framed };
 })();

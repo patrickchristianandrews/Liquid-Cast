@@ -72,7 +72,7 @@ def main():
     say('first screen',True,g.js("await reader.booted;return JSON.stringify([LR.v,reader.books.length,innerWidth,innerHeight,!!document.createElement('canvas').getContext('webgl')])"))
     # pick real files with the phone's own file screen
     def pick(name):
-        g.tap('#add') or g.tap('.add') or g.js("document.querySelector('#file').click()");time.sleep(5)
+        g.tap('#addBtn') and (time.sleep(1.5) or g.js("[...document.querySelectorAll('#dlg button')].find(b=>b.textContent==='From this device').click();return 1"));time.sleep(5)
         b=find(name,tries=3,exact=False)
         if not b:
             m=find('Show roots',tries=2)
@@ -118,6 +118,20 @@ def main():
     for d in('Download','Documents'):
         if n and not ok: adb('pull',f'/sdcard/{d}/{n}',HERE+'/back.zip');ok=os.path.exists(HERE+'/back.zip') and subprocess.run(['unzip','-tq',HERE+'/back.zip'],capture_output=True).returncode==0
     say('backup file saved and whole',ok,(n,t,os.path.getsize(HERE+'/back.zip') if os.path.exists(HERE+'/back.zip') else 0))
+    # audiobooks: from the internet, with the app put away, with the screen off, with headphone buttons
+    RAW='https://github.com/patrickchristianandrews/liquid-cast/raw/liquid-reader-iphone/android-check/'
+    x=g.js(WAIT+"Find.show();Find.fromLink("+json.dumps(RAW+'River%20Link.epub')+");await till(()=>reader.s.cur&&reader.s.N>1,60000);const r=[document.querySelector('#ttl').textContent,$('toast').textContent,$('find').hidden];reader.s.cur&&reader.shut();return r",t=120);say('book fetched from a link',bool(x and x[0]),x)
+    x=g.js(WAIT+"await Ear.open(await Ear.fromWeb({title:'Test Listen',author:'A Reader',key:'t',tracks:[1,2,3].map(k=>({t:'Part '+k,n:'p'+k,u:"+json.dumps(RAW)+"+'part'+k+'.mp3',d:0,z:0}))}));await till(()=>Ear.au.currentTime>1);await till(()=>Ear.b.tracks.every(t=>t.s),60000);return [Ear.on,Ear.au.currentTime,Ear.b.tracks.map(t=>[t.s,Math.round(t.d)]),$('earN').textContent]",t=150);say('audiobook plays and saves itself',bool(x and x[0] and x[1]>1 and 'Saved' in x[3]),x);shot('player')
+    where_=lambda:g.js("return [Ear.on,Ear.b.src,Math.round(Ear.au.currentTime),Ear.au.paused]")
+    pos=lambda a:a[1]*1000+a[2] if a else -1
+    a=where_();sh('input','keyevent','3');time.sleep(25);b=where_();say('goes on with the app put away',bool(b and b[0] and pos(b)>pos(a)+15),(a,b))
+    ms=sh('dumpsys','media_session');say('buttons on the lock screen',P in ms and bool(re.search(r'state=(3|PLAYING)',ms)),re.findall(r'(?:state=PlaybackState[^\n]{0,90}|description=[^\n]{0,80})',ms)[:3]);sh('cmd','statusbar','expand-notifications');time.sleep(3);shot('note');sh('cmd','statusbar','collapse')
+    sh('input','keyevent','223');time.sleep(45);c=where_();say('goes on with the screen off, into the next part',bool(c and c[0] and pos(c)>pos(b)+25),(b,c))
+    sh('input','keyevent','127');time.sleep(3);d=where_();sh('input','keyevent','126');time.sleep(4);e=where_();say('headphone pause and play',bool(d and e and d[3] and not d[0] and e[0] and not e[3]),(d,e))
+    sv=sh('dumpsys','activity','services',P);say('kept alive by the phone','isForeground=true' in sv,re.findall(r'isForeground=\S+|types=\S+',sv)[:3])
+    sh('input','keyevent','224');time.sleep(1);sh('wm','dismiss-keyguard');start();time.sleep(4);g.js("Ear.pause();Ear.hide()")
+    adb('push',HERE+'/My Recording.mp3','/sdcard/Download/');sh('am','broadcast','-a','android.intent.action.MEDIA_SCANNER_SCAN_FILE','-d','file:///sdcard/Download/My%20Recording.mp3');say('own recording picked',pick('My Recording'));x=g.js(WAIT+"await till(()=>Ear.b&&Ear.b.title!=='Test Listen'&&Ear.au.currentTime>0);const r=[Ear.b.title,Ear.on,Math.round(Ear.b.tracks[0].d)];Ear.pause();Ear.hide();return r");say('own recording plays',bool(x and x[1]),x)
+    sh("am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'Look: https://example.com/a.pdf' -n "+P+"/.MainActivity");time.sleep(5);x=g.js("const r=[document.querySelector('#dlg').open,(document.querySelector('#ask')||{}).value];document.querySelector('#dlg').close();Find.hide();return r");say('link shared from the browser is offered',bool(x and x[0] and x[1]=='https://example.com/a.pdf'),x)
     # another app hands over a book
     q=sh('content','query','--uri','content://media/external/file','--projection','_id:_display_name');m=re.search(r'_id=(\d+), _display_name=Quiet Mill',q)
     if m: x=sh('am','start','-a','android.intent.action.VIEW','-t','application/pdf','-d','content://media/external/file/'+m[1],'--grant-read-uri-permission','-n',P+'/.MainActivity');time.sleep(7);say('opened from another app',None if 'Exception' in x else True,(g.js("return [document.querySelector('#read').hidden,document.querySelector('#toast').textContent,reader.books.length]"),x[-120:]));g.js("document.querySelector('#dlg').open&&document.querySelector('#dlg').close();document.querySelector('#read').hidden||reader.shut()")
