@@ -262,17 +262,19 @@ const hint = m => { $('hint').textContent = m; $('hint').hidden = false; }, hide
 /* touch */
 const P = new Map(); let holdT, g0 = null, tapT = 0, tapTimer;
 const stage = $('stage');
-stage.addEventListener('pointerdown', e => { lastAct = Date.now(); if (!cur || e.button || P.size > 1) return; try { stage.setPointerCapture(e.pointerId); } catch {} P.set(e.pointerId, [e.clientX, e.clientY]); clearTimeout(holdT); const x = e.clientX, y = e.clientY, now = performance.now();
+// press and hold: only when the finger really stayed put. A busy phone reports movement late, so after any hiccup it looks again before deciding
+const still = (G, ms, again) => { const due = performance.now() + ms; holdT = setTimeout(() => { if (g0 !== G || G.on || G.mv || G.far || P.size !== 1 || turn) return; const late = performance.now() - due > 50; if (late || again) return requestAnimationFrame(() => { if (g0 === G) still(G, late ? 220 : 30, late); }); G.on = 1; G.held = true; hideHint(); hold(G.x, G.y); }, ms); };
+stage.addEventListener('pointerdown', e => { lastAct = Date.now(); if (!cur || e.button || P.size > 1) return; try { stage.setPointerCapture(e.pointerId); } catch {} P.set(e.pointerId, [e.clientX, e.clientY]); clearTimeout(holdT); const x = e.clientX, y = e.clientY, now = e.timeStamp;
   if (P.size === 2) { if (stroke) strokeEnd(false); if (turn && !turn.run && g0?.on) return; if (turn) { if (!turn.run) turn.end = turn.d > 0 ? 0 : 1; settle(); } const [a, b] = [...P.values()]; g0 = { pinch: 1, d: Math.max(20, Math.hypot(a[0] - b[0], a[1] - b[1])), z: [...zoom], mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2 }; return; }
   if (marking) { g0 = { id: e.pointerId, x, y, t: now, pen: 1, z: [...zoom] }; strokeStart(x, y); return; }
   g0 = { id: e.pointerId, x, y, t: now, lx: x, lt: now, v: 0, z: [...zoom] };
   if (turn?.run) { g0.grab = turn.end; g0.t0 = turn.t; turn.run = null; return; } if (turn) turn = null; // catch a page in mid-air
-  const G = g0; holdT = setTimeout(() => { if (g0 === G && !G.on && !G.mv && P.size === 1 && !turn) { G.on = 1; G.held = true; hideHint(); hold(G.x, G.y); } }, 600); });
+  still(g0, 560, 1); });
 stage.addEventListener('touchstart', e => { const x = e.touches[0].clientX; if (e.touches.length === 1 && e.cancelable && (x < 30 || x > innerWidth - 30)) e.preventDefault(); }, { passive: false });
 const lift = () => { try { navigator.vibrate?.(5); } catch {} };
 stage.addEventListener('pointermove', e => { if (!P.has(e.pointerId) || !g0 || g0.held) return; P.set(e.pointerId, [e.clientX, e.clientY]); const G = g0, X = e.clientX;
   if (G.pinch) { if (P.size < 2) return; const [a, b] = [...P.values()], z = clamp(G.z[0] * Math.hypot(a[0] - b[0], a[1] - b[1]) / G.d, 1, 5), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, k = z / G.z[0], cx = L.vw / 2, cy = L.vh / 2; setZoom(z, mx - cx - (G.mx - cx - G.z[1]) * k, my - cy - (G.my - cy - G.z[2]) * k); return; }
-  if (e.pointerId !== G.id) return; const dx = X - G.x, dy = e.clientY - G.y, n = performance.now(), far = Math.hypot(dx, dy); if (far > 4) clearTimeout(holdT);
+  if (e.pointerId !== G.id) return; const dx = X - G.x, dy = e.clientY - G.y, n = e.timeStamp, far = Math.hypot(dx, dy); if (far > 4) { G.far = 1; clearTimeout(holdT); }
   if (G.pen) { if (far > 8) G.on = 1; if (G.on) strokeMove(X, e.clientY); return; }
   if (!G.on && far < 8) return;
   if (zoom[0] > 1.02) { G.on = 1; setZoom(zoom[0], G.z[1] + dx, G.z[2] + dy); return; }
@@ -286,7 +288,7 @@ stage.addEventListener('pointermove', e => { if (!P.has(e.pointerId) || !g0 || g
   turn.tilt = clamp((e.clientY - L.oy - L.ph / 2) / L.ph * 1.3, -.6, .6); if (Math.abs(turn.tilt) < .12) turn.tilt = .12 * (turn.tilt < 0 ? -1 : 1); redraw(); });
 function up(e) { if (!P.delete(e.pointerId) || !g0) return; const g = g0, off = e.type === 'pointercancel'; if (g.pinch) { if (!P.size) g0 = null; if (zoom[0] < 1.3) resetZoom(); else sharpen(); return; } if (e.pointerId !== g.id) return; clearTimeout(holdT); g0 = null; if (g.held) return;
   if (g.pen) { strokeEnd(g.on && !off); if (!g.on && !off) tap(e.clientX, e.clientY); return; }
-  if (g.grab != null && !g.on) { turn.end = g.grab; settle(); } if (!g.on) { if (!off && !g.mv && performance.now() - g.t < 600) tap(e.clientX, e.clientY); return; }
+  if (g.grab != null && !g.on) { turn.end = g.grab; settle(); } if (!g.on) { if (!off && !g.mv && e.timeStamp - g.t < 600) tap(e.clientX, e.clientY); return; }
   if (g.fin) { if (g.dx < -40 && !off) finish(); return; } if (!g.ok || !turn) return;
   if (g.grab != null) return run(Math.abs(g.v) > .25 ? g.v < 0 ? 1 : 0 : turn.t > .5 ? 1 : 0, g.v, 'drop');
   const pull = -g.dx * turn.d, v = -g.v * turn.d, yes = !off && v > -.25 && (pull > L.pw * .22 || v > .25); run(yes === turn.d > 0 ? 1 : 0, g.v, 'drop'); }

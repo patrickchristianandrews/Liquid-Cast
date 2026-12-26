@@ -93,11 +93,11 @@ def main():
     sh('input','tap',str(int(sz[0]*.93)),str(sz[1]//2));time.sleep(2);v2=g.js('return reader.s.view');say('tap turns the page',v2>v1,(v1,v2))
     sh('input','swipe',str(int(sz[0]*.2)),str(sz[1]//2),str(int(sz[0]*.85)),str(sz[1]//2),'260');time.sleep(2);say('swipe back',g.js('return reader.s.view')<v2)
     # many swipes in a row, both ways, some quick and some slow
-    res=[]
+    res=[];g.js('await reader.jump(8);await new Promise(r=>setTimeout(r,2500))');h0=g.js('return (reader.s.cur.hls||[]).length')
     g.js("window.T=[];for(const k of ['pointerdown','pointerup','pointercancel'])document.querySelector('#stage').addEventListener(k,e=>T.push(k.slice(7)+Math.round(e.clientX)),true)")
-    for k in range(12):
+    for k in range(16):
         a=g.js('return reader.s.view');fw=k%4<2;g.js('T.length=0');x0,x1=(.85,.2) if fw else (.2,.85);sh('input','swipe',str(int(sz[0]*x0)),str(sz[1]//2),str(int(sz[0]*x1)),str(sz[1]//2),str([120,260,500][k%3]));time.sleep(3);b=g.js('return reader.s.view');res.append((k,a,b,'' if (b>a)==fw and a!=b else 'MISS '+str(g.js('return T.join()'))))
-    miss=[r for r in res if r[3]];say('12 swipes both ways',not miss,miss or [r[1:3] for r in res])
+    miss=[r for r in res if r[3]];say('16 swipes both ways, no stray highlights',not miss and g.js('return (reader.s.cur.hls||[]).length')==h0,miss or [r[1:3] for r in res])
     sh('input','tap',str(sz[0]//2),str(sz[1]//2));time.sleep(1.5);say('middle tap shows the menu',g.js("return !document.querySelector('#read').classList.contains('off')"));shot('menu')
     x=g.js(WAIT+"const a=reader.s.view;$('bTts').click();const ok=await till(()=>reader.s.view!==a,60000);const m=$('toast').textContent;reader.quiet();return [ok,m,$('bTts').hidden]",t=120);say('listening reads on to the next page',True if x and x[0] is True else None,x)
     sh('settings','put','system','user_rotation','1');sh('cmd','window','user-rotation','lock','1')
@@ -136,7 +136,7 @@ except Exception as e:
     import traceback;say('test stopped',False,traceback.format_exc()[-280:])
 if 'device' not in adb('get-state') or 'no devices' in adb('get-state'):
     BAD=1;R.append('EMULATOR DIED: '+subprocess.run('tail -c 900 /tmp/emu.log; pgrep -a qemu | head -2; sudo dmesg | tail -3',shell=True,capture_output=True,text=True).stdout.replace('\n',' | '))
-log=adb('logcat','-d',t=60);cr=[l for l in log.splitlines() if ('FATAL EXCEPTION' in l or 'ANR in '+P in l or 'chromium: [FATAL' in l)]
+log=adb('logcat','-d',t=60);cr=[l for l in log.splitlines() if (re.search('Process: '+P,l) or 'ANR in '+P in l or 'chromium: [FATAL' in l)]
 i=log.find('FATAL EXCEPTION');say('no crashes',not cr,log[i:i+280].replace('\n',' / ') if cr else '')
 esc=lambda s:s.replace('%','%25').replace('\r','').replace('\n','%0A')
 print(f"::notice title=Android API {API}::"+esc('\n'.join(R)));sys.exit(BAD)
