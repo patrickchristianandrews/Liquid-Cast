@@ -13,10 +13,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { api: 26, tag: google_apis, abi: x86 }
-          - { api: 33, tag: google_apis, abi: x86_64 }
-          - { api: 34, tag: google_apis, abi: x86_64 }
-          - { api: 36, tag: google_apis, abi: x86_64 }
+          - { api: 26, tag: google_apis, abi: x86, gpu: swiftshader_indirect }
+          - { api: 33, tag: google_apis, abi: x86_64, gpu: guest }
+          - { api: 34, tag: google_apis, abi: x86_64, gpu: guest }
+          - { api: 36, tag: google_apis, abi: x86_64, gpu: guest }
     steps:
       - uses: actions/checkout@v4
       - name: Start Android ${{ matrix.api }}
@@ -30,7 +30,7 @@ jobs:
           sdkmanager --install emulator platform-tools "$I" >/dev/null
           echo no | avdmanager create avd -n t -k "$I" -d pixel_5 --force
           A=$(find ~/.android ~/.config/.android $ANDROID_AVD_HOME -name config.ini 2>/dev/null | head -1); printf 'hw.ramSize=3072\ndisk.dataPartition.size=6G\nhw.keyboard=yes\n' >> "$A"
-          nohup emulator -avd t -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -camera-back emulated > /tmp/emu.log 2>&1 &
+          nohup emulator -avd t -no-window -gpu ${{ matrix.gpu }} -no-audio -no-boot-anim -no-snapshot -camera-back emulated > /tmp/emu.log 2>&1 &
           timeout 600 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { echo "::error::$(tail -5 /tmp/emu.log | tr '\n' ' ')"; exit 1; }
           for s in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $s 0; done; sleep 15
       - name: Use the app

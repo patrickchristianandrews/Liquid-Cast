@@ -122,6 +122,8 @@ def main():
 try: main()
 except Exception as e:
     import traceback;say('test stopped',False,traceback.format_exc()[-280:])
+if 'device' not in adb('get-state') or 'no devices' in adb('get-state'):
+    BAD=1;R.append('EMULATOR DIED: '+subprocess.run('tail -c 900 /tmp/emu.log; pgrep -a qemu | head -2; sudo dmesg | tail -3',shell=True,capture_output=True,text=True).stdout.replace('\n',' | '))
 log=adb('logcat','-d',t=60);cr=[l for l in log.splitlines() if ('FATAL EXCEPTION' in l or 'ANR in '+P in l or 'chromium: [FATAL' in l)]
 i=log.find('FATAL EXCEPTION');say('no crashes',not cr,log[i:i+280].replace('\n',' / ') if cr else '')
 esc=lambda s:s.replace('%','%25').replace('\r','').replace('\n','%0A')
