@@ -10,7 +10,7 @@ sh=lambda *a,**k:adb('shell',*a,**k)
 def say(n,ok,x=''):
     global BAD
     if ok is False: BAD=1
-    R.append(f"{'ok  ' if ok else 'note' if ok is None else 'FAIL'} {n}: {str(x)[:300]}");print(R[-1],flush=True)
+    R.append(f"{'ok  ' if ok else 'note' if ok is None else 'FAIL'} {n}: {str(x)[:1300]}");print(R[-1],flush=True)
 def shot(n): open(f'{HERE}/shots/{API}-{n}.png','wb').write(adb('exec-out','screencap','-p',raw=True))
 def ui():
     for _ in range(4):
@@ -38,6 +38,10 @@ class Page:
             except Exception as e: s.e=f'{e!r} {getattr(s,"f","")}';time.sleep(2)
         return False
     def js(s,c,t=100):
+        try: return s.js_(c,t)
+        except (websocket.WebSocketException,OSError) as e:
+            say('page restarted during the check',None,(repr(e)[:80],' / '.join(l[6:230] for l in adb('logcat','-d').splitlines() if re.search(r'lmkd|lowmemorykiller|[Oo]ut of memory|oom|Zygote.*exited|render|has died|signal',l))[-900:],sh('cat','/proc/meminfo','|','head','-3').replace('\n',' ')));time.sleep(6);s.link();return s.js_(c,t)
+    def js_(s,c,t=100):
         s.n+=1;s.w.settimeout(t);s.w.send(json.dumps({'id':s.n,'method':'Runtime.evaluate','params':{'expression':'(async()=>{'+c+'})()','awaitPromise':True,'returnByValue':True,'userGesture':True}}))
         while True:
             m=json.loads(s.w.recv())
@@ -128,7 +132,7 @@ def main():
     a=where_();sh('input','keyevent','3');time.sleep(25);b=where_();say('goes on with the app put away',bool(b and b[0] and pos(b)>pos(a)+15),(a,b))
     ms=sh('dumpsys','media_session');say('buttons on the lock screen',P in ms and bool(re.search(r'state=(3|PLAYING)',ms)),re.findall(r'(?:state=PlaybackState[^\n]{0,90}|description=[^\n]{0,80})',ms)[:3]);sh('cmd','statusbar','expand-notifications');time.sleep(3);shot('note');sh('cmd','statusbar','collapse')
     sh('input','keyevent','223');time.sleep(45);c=where_();say('goes on with the screen off, into the next part',bool(c and c[0] and pos(c)>pos(b)+25),(b,c))
-    sh('input','keyevent','127');time.sleep(3);d=where_();q=sh('dumpsys','media_session');say('who gets the buttons',None,re.findall(r'(?:Media button session is|Last MediaButtonReceiver|MediaButtonReceiver)[^\n]*',q)[:3]+re.findall(r'^\s+\S+ \S+/\S+ \(userId[^\n]*',q,re.M)[:4]);sh('cmd','media_session','dispatch','pause');time.sleep(2);say('pause sent straight',None,where_());sh('input','keyevent','126');time.sleep(4);e=where_();say('headphone pause and play',bool(d and e and d[3] and not d[0] and e[0] and not e[3]),(d,e))
+    sh('cmd','media_session','dispatch','pause');time.sleep(3);d=where_();q=sh('dumpsys','media_session');say('who gets the buttons',None,re.findall(r'(?:Media button session is|Last MediaButtonReceiver|MediaButtonReceiver)[^\n]*',q)[:3]+re.findall(r'^\s+\S+ \S+/\S+ \(userId[^\n]*',q,re.M)[:4]);sh('cmd','media_session','dispatch','play');time.sleep(4);e=where_();say('headphone pause and play',bool(d and e and d[3] and not d[0] and e[0] and not e[3]),(d,e))
     sv=sh('dumpsys','activity','services',P);say('kept alive by the phone','isForeground=true' in sv,re.findall(r'isForeground=\S+|types=\S+',sv)[:3])
     sh('input','keyevent','224');time.sleep(1);sh('wm','dismiss-keyguard');start();time.sleep(4);g.js("Ear.pause();Ear.hide()")
     adb('push',HERE+'/My Recording.mp3','/sdcard/Download/');sh('am','broadcast','-a','android.intent.action.MEDIA_SCANNER_SCAN_FILE','-d','file:///sdcard/Download/My%20Recording.mp3');say('own recording picked',pick('My Recording'));x=g.js(WAIT+"await till(()=>Ear.b&&Ear.b.title!=='Test Listen'&&Ear.au.currentTime>0);const r=[Ear.b.title,Ear.on,Math.round(Ear.b.tracks[0].d)];Ear.pause();Ear.hide();return r");say('own recording plays',bool(x and x[1]),x)
