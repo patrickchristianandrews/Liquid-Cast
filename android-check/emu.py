@@ -92,13 +92,19 @@ def main():
     v0=g.js('return reader.s.view');sh('input','swipe',str(int(sz[0]*.85)),str(sz[1]//2),str(int(sz[0]*.2)),str(sz[1]//2),'260');time.sleep(2);v1=g.js('return reader.s.view');say('swipe turns the page',v1>v0,(v0,v1))
     sh('input','tap',str(int(sz[0]*.93)),str(sz[1]//2));time.sleep(2);v2=g.js('return reader.s.view');say('tap turns the page',v2>v1,(v1,v2))
     sh('input','swipe',str(int(sz[0]*.2)),str(sz[1]//2),str(int(sz[0]*.85)),str(sz[1]//2),'260');time.sleep(2);say('swipe back',g.js('return reader.s.view')<v2)
+    # many swipes in a row, both ways, some quick and some slow
+    res=[]
+    g.js("window.T=[];for(const k of ['pointerdown','pointerup','pointercancel'])document.querySelector('#stage').addEventListener(k,e=>T.push(k.slice(7)+Math.round(e.clientX)),true)")
+    for k in range(12):
+        a=g.js('return reader.s.view');fw=k%4<2;g.js('T.length=0');x0,x1=(.85,.2) if fw else (.2,.85);sh('input','swipe',str(int(sz[0]*x0)),str(sz[1]//2),str(int(sz[0]*x1)),str(sz[1]//2),str([120,260,500][k%3]));time.sleep(3);b=g.js('return reader.s.view');res.append((k,a,b,'' if (b>a)==fw and a!=b else 'MISS '+str(g.js('return T.join()'))))
+    miss=[r for r in res if r[3]];say('12 swipes both ways',not miss,miss or [r[1:3] for r in res])
     sh('input','tap',str(sz[0]//2),str(sz[1]//2));time.sleep(1.5);say('middle tap shows the menu',g.js("return !document.querySelector('#read').classList.contains('off')"));shot('menu')
     x=g.js(WAIT+"const a=reader.s.view;$('bTts').click();const ok=await till(()=>reader.s.view!==a,60000);const m=$('toast').textContent;reader.quiet();return [ok,m,$('bTts').hidden]",t=120);say('listening reads on to the next page',True if x and x[0] is True else None,x)
-    sh('settings','put','system','user_rotation','1');
+    sh('settings','put','system','user_rotation','1');sh('cmd','window','user-rotation','lock','1')
     for _ in range(12):
         time.sleep(2)
         if g.js('return innerWidth>innerHeight'): break
-    time.sleep(2);say('sideways keeps the book open',g.js("return !document.querySelector('#read').hidden&&innerWidth>innerHeight"),g.js("return JSON.stringify([innerWidth,innerHeight,E])"));shot('sideways');sh('settings','put','system','user_rotation','0');time.sleep(3)
+    time.sleep(2);say('sideways keeps the book open',g.js("return !document.querySelector('#read').hidden&&innerWidth>innerHeight"),(g.js("return JSON.stringify([innerWidth,innerHeight,E])"),re.findall(r'(?:mRotation|mCurrentRotation|mUserRotation|mDisplayRotation|orientation)[=:]\S+',sh('dumpsys','window'))[:6]));shot('sideways');sh('settings','put','system','user_rotation','0');sh('cmd','window','user-rotation','lock','0');time.sleep(3)
     place=g.js('return JSON.stringify([reader.s.cur.src,reader.s.cur.off])')
     for _ in range(3):
         if g.js("return document.querySelector('#read').hidden"): break
