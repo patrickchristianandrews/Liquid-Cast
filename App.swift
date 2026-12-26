@@ -45,12 +45,20 @@ final class Pack {
         built = Bundle.main.url(forResource: "version", withExtension: "txt", subdirectory: "www").flatMap { try? String(contentsOf: $0, encoding: .utf8) }.flatMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) } ?? 0
         let v = d.integer(forKey: "pages.v"), tries = d.integer(forKey: "pages.tries")
         guard v > 0 else { return }
-        if v <= built || d.integer(forKey: "pages.shell") > Pack.shell || tries > 1 {
-            if tries > 1 { d.set(v, forKey: "pages.bad") }
+        if v <= built || d.integer(forKey: "pages.shell") > Pack.shell || tries > 3 {
+            if tries > 3 { d.set(v, forKey: "pages.bad") }
             d.set(0, forKey: "pages.v"); d.set(0, forKey: "pages.tries"); try? fm.removeItem(at: root)
         } else { let u = root.appendingPathComponent(String(v), isDirectory: true); if fm.fileExists(atPath: u.path) { live = u } }
     }
     func trying() { if live != nil { d.set(d.integer(forKey: "pages.tries") + 1, forKey: "pages.tries") } }
+    /// The page never came up: back to the app's own pages now. False when it is already using them.
+    func fail() -> Bool {
+        guard let u = live else { return false }
+        let v = Int(u.lastPathComponent) ?? 0
+        live = nil; d.set(v, forKey: "pages.bad"); d.set(0, forKey: "pages.tries"); if d.integer(forKey: "pages.v") == v { d.set(0, forKey: "pages.v") }
+        try? fm.removeItem(at: u)
+        return true
+    }
     func good() { if live != nil { d.set(0, forKey: "pages.tries") } }
     func file(_ p: String) -> URL? { guard let u = live?.appendingPathComponent(p), fm.fileExists(atPath: u.path) else { return nil }; return u }
     private func wants(_ v: Int, _ shell: Int) -> Bool { shell <= Pack.shell && v > version && v > d.integer(forKey: "pages.v") && v != d.integer(forKey: "pages.bad") }
@@ -174,8 +182,10 @@ final class Reader: UIViewController, WKNavigationDelegate, WKUIDelegate, AVSpee
         view.addSubview(web)
         NotificationCenter.default.addObserver(self, selector: #selector(interrupted(_:)), name: AVAudioSession.interruptionNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(look), name: UIApplication.didBecomeActiveNotification, object: nil)
-        files.pack.trying()
-        web.load(URLRequest(url: home))
+        NotificationCenter.default.addObserver(self, selector: #selector(rerouted(_:)), name: AVAudioSession.routeChangeNotification, object: nil)
+        let tmp = FileManager.default.temporaryDirectory
+        for n in (try? FileManager.default.contentsOfDirectory(atPath: tmp.path)) ?? [] where n == "out" || UUID(uuidString: n) != nil { try? FileManager.default.removeItem(at: tmp.appendingPathComponent(n)) }
+        begin()
         #if TRIAL
         trial()
         #endif
@@ -187,11 +197,12 @@ final class Reader: UIViewController, WKNavigationDelegate, WKUIDelegate, AVSpee
         func run(_ n: String, _ s: String) async { do { let v = try await web.callAsyncJavaScript(s, contentWorld: .page); NSLog("TRIAL %@ = %@", n, String(describing: v ?? "nil")) } catch { NSLog("TRIAL %@ FAILED %@", n, String(describing: error)) } }
         func rest(_ t: Double) async { try? await Task.sleep(nanoseconds: UInt64(t * 1e9)) }
         Task { @MainActor in
-            for _ in 0..<60 where !ready { await rest(0.5) }
+            for _ in 0..<130 where !ready { await rest(0.5) }
             NSLog("TRIAL ready = %d", ready ? 1 : 0)
             await run("start", "window.E=[];addEventListener('error',e=>E.push(e.message));addEventListener('unhandledrejection',e=>E.push(String(e.reason)));localStorage.setItem('lr.hint','1');return JSON.stringify(['pages',LR.v,reader.books.length,reader.books.map(b=>b.kind+':'+(b.src||0)),!!document.createElement('canvas').getContext('webgl'),getComputedStyle(document.documentElement).getPropertyValue('--st')||'',innerWidth,innerHeight])")
-            if ProcessInfo.processInfo.arguments.contains("again") {
+            if ProcessInfo.processInfo.arguments.contains("again") || ProcessInfo.processInfo.arguments.contains("rescue") {
                 await run("reopen", "const b=reader.books.find(b=>b.kind==='epub');if(!b)return 'BOOK GONE';await reader.open(b);await new Promise(r=>setTimeout(r,2500));return JSON.stringify([document.querySelector('#ttl').textContent,reader.s.view,reader.s.N,E])")
+                if ProcessInfo.processInfo.arguments.contains("again"), let u = Bundle.main.url(forResource: "trial2", withExtension: "pack"), let b = try? Data(contentsOf: u), let s = try? String(contentsOf: u.appendingPathExtension("sig"), encoding: .utf8) { NSLog("TRIAL broken update taken = %@", String(describing: try? files.pack.take(b, s))) }
                 NSLog("TRIAL SHOT again"); await rest(4); NSLog("TRIAL END"); return
             }
             if let u = Bundle.main.url(forResource: "trial", withExtension: "pack"), let b = try? Data(contentsOf: u), let s = try? String(contentsOf: u.appendingPathExtension("sig"), encoding: .utf8) {
@@ -222,7 +233,23 @@ final class Reader: UIViewController, WKNavigationDelegate, WKUIDelegate, AVSpee
     }
     #endif
 
-    @objc private func look() { if ready { files.pack.check { [weak self] in self?.js("LR.fresh&&LR.fresh()") } } }
+    @objc private func look() { files.pack.check { [weak self] in guard let self = self, self.ready else { return }; self.js("LR.fresh&&LR.fresh()") } }
+    // if new pages do not come up while the app is on screen, the app's own are used
+    private func begin() {
+        ready = false; files.pack.trying(); web.load(URLRequest(url: home)); starts += 1; watch(starts)
+    }
+    private var starts = 0
+    private func watch(_ n: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
+            guard let self = self, self.starts == n, !self.ready else { return }
+            if UIApplication.shared.applicationState != .active { return self.watch(n) }
+            if self.files.pack.fail() { self.begin() }
+        }
+    }
+    @objc private func rerouted(_ n: Notification) {
+        guard let v = n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt, v == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue else { return }
+        DispatchQueue.main.async { if self.speaking != 0 { self.js("window.reader&&reader.quiet()") } }
+    }
     private func js(_ s: String) { web.evaluateJavaScript(s, completionHandler: nil) }
     private func quote(_ s: String) -> String { let d = (try? JSONSerialization.data(withJSONObject: [s])) ?? Data("[\"\"]".utf8); return String(String(decoding: d, as: UTF8.self).dropFirst().dropLast()) }
 
@@ -261,7 +288,7 @@ final class Reader: UIViewController, WKNavigationDelegate, WKUIDelegate, AVSpee
         case "speak":
             guard a.count > 1, let id = (a[0] as? NSNumber)?.intValue, let s = a[1] as? String, let l = (try? JSONSerialization.jsonObject(with: Data(s.utf8))) as? [String] else { return reply(false, nil) }
             speak(id, l); reply(true, nil)
-        case "restart": ready = false; hush(); files.pack = Pack(); files.pack.trying(); web.load(URLRequest(url: home)); reply(true, nil)
+        case "restart": hush(); files.pack = Pack(); begin(); reply(true, nil)
         case "hush": hush(); reply(true, nil)
         case "fileStart":
             let n = String((a.first as? String ?? "Shelf.zip").filter { $0.isLetter || $0.isNumber || " ._-".contains($0) })
@@ -345,7 +372,7 @@ final class Reader: UIViewController, WKNavigationDelegate, WKUIDelegate, AVSpee
         return nil
     }
     // if the page runs out of memory it starts again; every place is already saved
-    func webViewWebContentProcessDidTerminate(_ v: WKWebView) { ready = false; hush(); files.pack.trying(); v.load(URLRequest(url: home)) }
+    func webViewWebContentProcessDidTerminate(_ v: WKWebView) { hush(); files.pack = Pack(); begin() }
 }
 
 /// The camera, looking only for squares made by Liquid Reader.
@@ -380,6 +407,7 @@ final class Scanner: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
         camera.addOutput(o)
         o.setMetadataObjectsDelegate(self, queue: .main)
         if o.availableMetadataObjectTypes.contains(.qr) { o.metadataObjectTypes = [.qr] }
+        if #available(iOS 16.0, *), camera.isMultitaskingCameraAccessSupported { camera.isMultitaskingCameraAccessEnabled = true }
         let s = camera
         line.async { s.startRunning() }
     }

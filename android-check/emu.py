@@ -94,13 +94,17 @@ def main():
     sh('input','swipe',str(int(sz[0]*.2)),str(sz[1]//2),str(int(sz[0]*.85)),str(sz[1]//2),'260');time.sleep(2);say('swipe back',g.js('return reader.s.view')<v2)
     sh('input','tap',str(sz[0]//2),str(sz[1]//2));time.sleep(1.5);say('middle tap shows the menu',g.js("return !document.querySelector('#read').classList.contains('off')"));shot('menu')
     x=g.js(WAIT+"const a=reader.s.view;$('bTts').click();const ok=await till(()=>reader.s.view!==a,60000);const m=$('toast').textContent;reader.quiet();return [ok,m,$('bTts').hidden]",t=120);say('listening reads on to the next page',True if x and x[0] is True else None,x)
-    sh('settings','put','system','user_rotation','1');time.sleep(4);say('sideways keeps the book open',g.js("return !document.querySelector('#read').hidden&&innerWidth>innerHeight"),g.js("return JSON.stringify([innerWidth,innerHeight,E])"));shot('sideways');sh('settings','put','system','user_rotation','0');time.sleep(3)
+    sh('settings','put','system','user_rotation','1');
+    for _ in range(12):
+        time.sleep(2)
+        if g.js('return innerWidth>innerHeight'): break
+    time.sleep(2);say('sideways keeps the book open',g.js("return !document.querySelector('#read').hidden&&innerWidth>innerHeight"),g.js("return JSON.stringify([innerWidth,innerHeight,E])"));shot('sideways');sh('settings','put','system','user_rotation','0');time.sleep(3)
     place=g.js('return JSON.stringify([reader.s.cur.src,reader.s.cur.off])')
     for _ in range(3):
         if g.js("return document.querySelector('#read').hidden"): break
         sh('input','keyevent','4');time.sleep(1.5)
     say('back button returns to the shelf',g.js("return document.querySelector('#read').hidden"))
-    say('PDF picked',pick('Quiet Mill'));say('PDF opens',g.js(WAIT+"await till(()=>$('dlg').open||reader.s.cur);if($('dlg').open){$('dlg').close()}return await till(()=>reader.s.cur&&reader.s.N>1)"),g.js("return document.querySelector('#ttl').textContent"));time.sleep(2);shot('pdf');g.js("reader.shut()");time.sleep(1)
+    say('PDF picked',pick('Quiet Mill'));say('PDF opens',g.js(WAIT+"await till(()=>$('dlg').open||reader.s.cur);if($('dlg').open){$('dlg').close()}const ok=await till(()=>reader.s.cur&&reader.s.cur.kind==='pdf'&&reader.s.N>1);await new Promise(r=>setTimeout(r,3000));return ok"),g.js("return document.querySelector('#ttl').textContent"));time.sleep(2);shot('pdf');g.js("reader.shut()");time.sleep(1)
     # the backup file, through the phone's own save screen
     g.js(WAIT+"$('move').click();await new Promise(r=>setTimeout(r,400));[...document.querySelectorAll('#dlg button')].find(b=>b.textContent==='Save a file').click();await till(()=>/packed/.test($('dlg').innerText));[...document.querySelectorAll('#dlg button')].find(b=>b.textContent==='Save').click()");time.sleep(5);shot('save')
     b=find('Save','SAVE',tries=5);b and tap(b);time.sleep(5);f=sh('ls','-S','/sdcard/Download/ /sdcard/Documents/ 2>/dev/null | grep -i shelf');t=g.js("return document.querySelector('#toast').textContent");n=f.splitlines()[0] if f else ''
@@ -119,6 +123,8 @@ def main():
     # whole new app version
     sh('appops','set',P,'REQUEST_INSTALL_PACKAGES','allow');time.sleep(8);x=g.js("return document.querySelector('#toast').innerText");g.js("LRNative.update()");time.sleep(8);shot('update');b=find('Update','Install','INSTALL','UPDATE',tries=8);b and tap(b);time.sleep(14)
     vc=re.search(r'versionCode=(\d+)',sh('dumpsys','package',P));say('new app version installs over the old one',vc and vc[1]=='99',(x,vc and vc[1]));start();time.sleep(6);g.link();say('books still there after the new version',(g.js("await reader.booted;return reader.books.length") or 0)>=4,g.js("return JSON.stringify([LR.v,LRNative.version(),reader.books.length])"));shot('end')
+    # a broken update must not lock anyone out
+    os.replace(HERE+'/updates2.json',HERE+'/updates.json');sh('am','force-stop',P);start();time.sleep(14);sh('am','force-stop',P);start();time.sleep(5);shot('broken');g.link();x=g.js("return document.body.innerText.slice(0,40)");time.sleep(30);g.link();say('app rescues itself from a broken update',(g.js("await reader.booted;return reader.books.length") or 0)>=4,(x,g.js("return JSON.stringify([LR.v,reader.books.length])")))
 try: main()
 except Exception as e:
     import traceback;say('test stopped',False,traceback.format_exc()[-280:])
