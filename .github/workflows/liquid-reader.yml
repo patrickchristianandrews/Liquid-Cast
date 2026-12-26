@@ -2,6 +2,7 @@ name: Liquid Reader for iPhone and iPad
 on:
   push:
     branches: [liquid-reader-iphone]
+    paths-ignore: ['android-check/**', '.github/workflows/android.yml']
 permissions:
   contents: read
 jobs:
