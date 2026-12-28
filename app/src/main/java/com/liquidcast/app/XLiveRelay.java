@@ -42,11 +42,11 @@ final class XLiveRelay {
    String line=raw.trim();
    if(!line.isEmpty()&&!line.startsWith("#"))out.append(map(s,source,line));
    else if(line.startsWith("#EXT")){Matcher m=URI_ATTR.matcher(raw);StringBuffer b=new StringBuffer();while(m.find())m.appendReplacement(b,Matcher.quoteReplacement("URI=\""+map(s,source,m.group(1))+"\""));m.appendTail(b);out.append(b);}
-   else out.append(raw);out.append('\\n');
+   else out.append(raw);out.append('\n');
   }return out.toString();
  }
  static void header(OutputStream out,String status,String type,long len,String extra)throws IOException{
-  out.write(("HTTP/1.1 "+status+"\\r\\nContent-Type: "+type+"\\r\\nAccess-Control-Allow-Origin: *\\r\\nAccess-Control-Allow-Methods: GET, HEAD, OPTIONS\\r\\nAccess-Control-Allow-Headers: Range\\r\\nAccess-Control-Expose-Headers: Content-Length, Content-Range, Accept-Ranges\\r\\nAccept-Ranges: bytes\\r\\nCache-Control: no-store\\r\\nConnection: close\\r\\n"+(len>=0?"Content-Length: "+len+"\\r\\n":"")+extra+"\\r\\n").getBytes(StandardCharsets.US_ASCII));
+  out.write(("HTTP/1.1 "+status+"\r\nContent-Type: "+type+"\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, HEAD, OPTIONS\r\nAccess-Control-Allow-Headers: Range\r\nAccess-Control-Expose-Headers: Content-Length, Content-Range, Accept-Ranges\r\nAccept-Ranges: bytes\r\nCache-Control: no-store\r\nConnection: close\r\n"+(len>=0?"Content-Length: "+len+"\r\n":"")+extra+"\r\n").getBytes(StandardCharsets.US_ASCII));
  }
  static final class Upstream {
   final int status;final String type,contentRange,source;final byte[] body;final long length;
@@ -86,7 +86,7 @@ final class XLiveRelay {
  static final class RetryableIOException extends IOException{final String retryAfter;RetryableIOException(String m,String r){super(m);retryAfter=r;}}
  static boolean serve(String path,String method,String range,OutputStream out)throws IOException{
   int query=path.indexOf('?');if(query>=0)path=path.substring(0,query);String[] p=path.split("/",-1);if(p.length!=2)return false;Session s=session(p[0]);if(s==null)return false;String source=s.get(p[1]);if(source==null)return false;
-  if(!"GET".equals(method)&&!"HEAD".equals(method)&&!"OPTIONS".equals(method)){header(out,"405 Method Not Allowed","text/plain",0,"Allow: GET, HEAD, OPTIONS\\r\\n");out.flush();return true;}
+  if(!"GET".equals(method)&&!"HEAD".equals(method)&&!"OPTIONS".equals(method)){header(out,"405 Method Not Allowed","text/plain",0,"Allow: GET, HEAD, OPTIONS\r\n");out.flush();return true;}
   if("OPTIONS".equals(method)){header(out,"204 No Content","text/plain",0,"");out.flush();return true;}
   if(range!=null&&!range.matches("bytes=(?:\\d+-\\d*|-\\d+)")){header(out,"416 Range Not Satisfiable","text/plain",0,"");out.flush();return true;}
   boolean playlist=XBroadcast.playlist(source);
@@ -97,7 +97,7 @@ final class XLiveRelay {
     header(out,"200 OK","application/x-mpegURL",bytes.length,"");if(!"HEAD".equals(method))out.write(bytes);
    }else{
     String type=u.type;if(type==null||!type.matches("[A-Za-z0-9.+-]+/[A-Za-z0-9.+-]+(?:;[^\\r\\n]*)?"))type="application/octet-stream";
-    header(out,u.status==206?"206 Partial Content":"200 OK",type,"HEAD".equals(method)?u.length:u.body.length,u.status==206?"Content-Range: "+u.contentRange+"\\r\\n":"");
+    header(out,u.status==206?"206 Partial Content":"200 OK",type,"HEAD".equals(method)?u.length:u.body.length,u.status==206?"Content-Range: "+u.contentRange+"\r\n":"");
     if(!"HEAD".equals(method))out.write(u.body);
    }
    out.flush();return true;
