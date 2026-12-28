@@ -49,8 +49,8 @@ final class XLiveRelay {
   out.write(("HTTP/1.1 "+status+"\\r\\nContent-Type: "+type+"\\r\\nAccess-Control-Allow-Origin: *\\r\\nAccess-Control-Allow-Methods: GET, HEAD, OPTIONS\\r\\nAccess-Control-Allow-Headers: Range\\r\\nAccess-Control-Expose-Headers: Content-Length, Content-Range, Accept-Ranges\\r\\nAccept-Ranges: bytes\\r\\nCache-Control: no-store\\r\\nConnection: close\\r\\n"+(len>=0?"Content-Length: "+len+"\\r\\n":"")+extra+"\\r\\n").getBytes(StandardCharsets.US_ASCII));
  }
  static final class Upstream {
-  final int status;final String type,contentRange;final byte[] body;final long length;
-  Upstream(int s,String t,String cr,byte[] b,long l){status=s;type=t;contentRange=cr;body=b;length=l;}
+  final int status;final String type,contentRange,source;final byte[] body;final long length;
+  Upstream(int s,String t,String cr,byte[] b,long l,String u){status=s;type=t;contentRange=cr;body=b;length=l;source=u;}
  }
  static byte[] readBounded(InputStream in,int max,long expected)throws IOException{
   ByteArrayOutputStream out=new ByteArrayOutputStream(expected>0&&expected<=max?(int)expected:8192);
@@ -76,7 +76,7 @@ final class XLiveRelay {
     String cr=c.getHeaderField("Content-Range");if(status==206&&(cr==null||!cr.matches("bytes \\d+-\\d+/(?:\\d+|\\*)")))throw new IOException("Invalid upstream Content-Range");
     long len=c.getContentLengthLong();byte[] body=new byte[0];
     if(!"HEAD".equals(method)){try(InputStream in=c.getInputStream()){body=readBounded(in,playlist?MAX_PLAYLIST:MAX_SEGMENT,len);}}
-    return new Upstream(status,c.getContentType(),cr,body,len);
+    return new Upstream(status,c.getContentType(),cr,body,len,source);
    }catch(RetryableIOException e){last=e;long delay=Math.min(1500,250L*(1L<<attempt));if(e.retryAfter!=null)try{delay=Math.min(2000,Math.max(delay,Long.parseLong(e.retryAfter.trim())*1000L));}catch(Exception ignored){}if(attempt+1<MAX_ATTEMPTS)try{Thread.sleep(delay);}catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new IOException("Relay retry interrupted",interrupted);}
    }catch(IOException e){last=e;if(attempt+1<MAX_ATTEMPTS)try{Thread.sleep(250L*(attempt+1));}catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new IOException("Relay retry interrupted",interrupted);}
    }finally{if(c!=null)c.disconnect();}
@@ -93,7 +93,7 @@ final class XLiveRelay {
   try{
    Upstream u=fetch(source,playlist,method,range);
    if(playlist){
-    String manifest=new String(u.body,StandardCharsets.UTF_8);byte[] bytes=rewrite(s,source,manifest).getBytes(StandardCharsets.UTF_8);
+    String manifest=new String(u.body,StandardCharsets.UTF_8);byte[] bytes=rewrite(s,u.source,manifest).getBytes(StandardCharsets.UTF_8);
     header(out,"200 OK","application/x-mpegURL",bytes.length,"");if(!"HEAD".equals(method))out.write(bytes);
    }else{
     String type=u.type;if(type==null||!type.matches("[A-Za-z0-9.+-]+/[A-Za-z0-9.+-]+(?:;[^\\r\\n]*)?"))type="application/octet-stream";
