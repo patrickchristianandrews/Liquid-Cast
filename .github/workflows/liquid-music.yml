@@ -1,7 +1,7 @@
 name: Liquid Music combined APK
 on:
   push:
-    branches: [liquid-music-build, lm-pastel-v0.8.1-functional-fixes]
+    branches: [liquid-music-build, lm-pastel-v0.8.2-functional-fixes, lm-pastel-v0.8.2-player-first-fix]
   workflow_dispatch:
 permissions:
   contents: write
@@ -167,4 +167,4 @@ jobs:
           tag=lm-pastel-v0.8.1
           tar -czf /tmp/LM-Pastel-v0.8.1-support.tar.gz -C output --exclude='*.apk' .
           if gh release view "$tag" >/dev/null 2>&1; then echo "Versioned release already exists"; exit 0; fi
-          gh release create "$tag" output/LM-Pastel-v0.8.1.apk /tmp/LM-Pastel-v0.8.1-support.tar.gz --target "$GITHUB_SHA" --title "LM Pastel v0.8.1" --notes "Selected-folder catalog only, back/forward and scroll restoration, normalized artist/album groups, reviewed embedded metadata and uniform song names. Audio fixtures verified; physical device folder-provider operations and TV remote navigation still need validation."
+          gh release create "$tag" output/LM-Pastel-v0.8.1.apk /tmp/LM-Pastel-v0.8.1-support.tar.gz --target "$GITHUB_SHA" --title "LM Pastel v0.8.1" --notes "LM Pastel opens directly to the approved player-first home; Discovery opens the real Seeker/Soulseek search, browse and transfers surfaces. Fixed mini-player control clipping. Existing audio, catalog, queue and visualizer checks remain in place; physical device and TV navigation still require validation."
