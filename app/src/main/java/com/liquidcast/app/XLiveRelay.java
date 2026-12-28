@@ -42,7 +42,7 @@ final class XLiveRelay {
    String line=raw.trim();
    if(!line.isEmpty()&&!line.startsWith("#"))out.append(map(s,source,line));
    else if(line.startsWith("#EXT")){Matcher m=URI_ATTR.matcher(raw);StringBuffer b=new StringBuffer();while(m.find())m.appendReplacement(b,Matcher.quoteReplacement("URI=\""+map(s,source,m.group(1))+"\""));m.appendTail(b);out.append(b);}
-   else out.append(raw);out.append('\\n');
+   else out.append(raw);out.append('\n');
   }return out.toString();
  }
  static void header(OutputStream out,String status,String type,long len,String extra)throws IOException{
