@@ -1,11 +1,11 @@
 """Liquid Cast Windows native desktop sender. No accounts or credentials stored."""
-import sys, json, re, socket, threading, mimetypes, secrets, urllib.request, urllib.parse, webbrowser, os, queue, time
+import sys, json, re, socket, threading, mimetypes, secrets, urllib.request, urllib.parse, webbrowser, os, queue
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
-VERSION="4.10"
-USER_AGENT="LiquidCast-Windows/4.10"
+VERSION="4.9"
+USER_AGENT="LiquidCast-Windows/4.9"
 X_HOSTS={"x.com","www.x.com","mobile.x.com","twitter.com","www.twitter.com","mobile.twitter.com"}
 def https_url(value):
     try:
@@ -99,108 +99,10 @@ class LocalRelay:
 def lan_for(remote):
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as s:
         s.connect((remote,8009));return s.getsockname()[0]
-class HLSRelay:
-    """LAN HLS proxy: refresh playlists and buffer/retry each segment before replying."""
-    MAX_PLAYLIST=2_000_000
-    MAX_SEGMENT=32*1024*1024
-    def __init__(self,host,source):
-        self.token=secrets.token_urlsafe(32);self.items={};self.lock=threading.RLock()
-        self.root=self.register(source)
-        owner=self
-        class Handler(BaseHTTPRequestHandler):
-            def log_message(self,*args):pass
-            def common(self):
-                self.send_header("Access-Control-Allow-Origin","*")
-                self.send_header("Access-Control-Allow-Methods","GET, HEAD, OPTIONS")
-                self.send_header("Access-Control-Allow-Headers","Range")
-                self.send_header("Access-Control-Expose-Headers","Content-Length, Content-Range, Accept-Ranges")
-                self.send_header("Cache-Control","no-store")
-                self.send_header("Connection","close")
-            def do_OPTIONS(self):
-                self.send_response(204);self.common();self.send_header("Content-Length","0");self.end_headers()
-            def do_HEAD(self):self.serve(False)
-            def do_GET(self):self.serve(True)
-            def serve(self,body):
-                path=urllib.parse.urlsplit(self.path).path
-                prefix="/"+owner.token+"/"
-                if not path.startswith(prefix):self.send_error(404);return
-                key=path[len(prefix):]
-                with owner.lock:source=owner.items.get(key)
-                if not source:self.send_error(404);return
-                try:
-                    data,status,headers=owner.fetch(source,self.headers.get("Range"))
-                    if source.lower().split("?",1)[0].endswith(".m3u8") or data.lstrip().startswith(b"#EXTM3U"):
-                        if status!=200:raise ValueError("Playlist returned partial response")
-                        data=owner.rewrite(source,data).encode("utf-8");status=200
-                        headers={"Content-Type":"application/x-mpegURL"}
-                    self.send_response(status);self.common()
-                    self.send_header("Content-Type",headers.get("Content-Type") or "application/octet-stream")
-                    self.send_header("Accept-Ranges","bytes")
-                    if headers.get("Content-Range"):self.send_header("Content-Range",headers["Content-Range"])
-                    self.send_header("Content-Length",str(len(data)));self.end_headers()
-                    if body:self.wfile.write(data)
-                except Exception as e:
-                    try:
-                        payload=("Liquid Cast HLS relay: "+str(e)).encode("utf-8")
-                        self.send_response(502);self.common();self.send_header("Content-Type","text/plain");self.send_header("Content-Length",str(len(payload)));self.end_headers()
-                        if body:self.wfile.write(payload)
-                    except OSError:pass
-        self.server=ThreadingHTTPServer((host,0),Handler);self.server.daemon_threads=True
-        self.thread=threading.Thread(target=self.server.serve_forever,daemon=True);self.thread.start()
-        self.url="http://"+host+":"+str(self.server.server_port)+"/"+self.token+"/"+self.root
-    @staticmethod
-    def valid(url):
-        u=urllib.parse.urlsplit(url)
-        return u.scheme=="https" and bool(u.hostname) and not u.username and not u.password and u.port in (None,443)
-    def register(self,url,base=None):
-        absolute=urllib.parse.urljoin(base or "",url)
-        if not self.valid(absolute):raise ValueError("HLS source must use a public HTTPS URL")
-        key=secrets.token_urlsafe(18)
-        with self.lock:self.items[key]=absolute
-        return key
-    def rewrite(self,source,raw):
-        text=raw.decode("utf-8-sig")
-        if not text.lstrip().startswith("#EXTM3U"):raise ValueError("Invalid HLS playlist")
-        out=[]
-        for line in text.splitlines():
-            stripped=line.strip()
-            if stripped and not stripped.startswith("#"):
-                out.append(self.register(stripped,source))
-            elif "URI=" in line:
-                def repl(match):return 'URI="'+self.register(match.group(1),source)+'"'
-                line=re.sub(r'URI="([^"]+)"',repl,line);out.append(line)
-            else:out.append(line)
-        return "\n".join(out)+"\n"
-    def fetch(self,url,range_header=None):
-        last=None
-        for attempt in range(3):
-            req=urllib.request.Request(url,headers={"User-Agent":USER_AGENT,"Accept-Encoding":"identity",**({"Range":range_header} if range_header else {})})
-            try:
-                with urllib.request.urlopen(req,timeout=25) as response:
-                    status=response.status
-                    limit=self.MAX_PLAYLIST if url.lower().split("?",1)[0].endswith(".m3u8") else self.MAX_SEGMENT
-                    data=response.read(limit+1)
-                    if len(data)>limit:raise ValueError("HLS response exceeds safe buffer limit")
-                    length=response.headers.get("Content-Length")
-                    if length and len(data)!=int(length):raise IOError("Incomplete HLS response")
-                    return data,status,{"Content-Type":response.headers.get("Content-Type","application/octet-stream"),"Content-Range":response.headers.get("Content-Range")}
-            except urllib.error.HTTPError as e:
-                last=e
-                if e.code not in (408,425,429,500,502,503,504):raise
-                retry=e.headers.get("Retry-After")
-                try:delay=min(2.0,max(.25,float(retry))) if retry else .25*(attempt+1)
-                except ValueError:delay=.25*(attempt+1)
-            except (OSError,TimeoutError) as e:
-                last=e;delay=.25*(attempt+1)
-            if attempt<2:time.sleep(delay)
-        raise IOError("Upstream HLS failed after three attempts: "+str(last))
-    def close(self):
-        self.server.shutdown();self.server.server_close()
-
 class App:
     def __init__(self,root):
         self.root=root;root.title(f"Liquid Cast • Windows {VERSION}");root.geometry("760x640");root.minsize(640,570);root.configure(bg="#f8f5fc")
-        self.casts=[];self.browser=None;self.cast=None;self.relay=None;self.hls_relay=None;self.variants=[];self.file=None;self.busy=False;self.events=queue.Queue()
+        self.casts=[];self.browser=None;self.cast=None;self.relay=None;self.variants=[];self.file=None;self.busy=False;self.events=queue.Queue()
         style=ttk.Style();style.theme_use("clam");style.configure("TFrame",background="#f8f5fc");style.configure("TLabel",background="#f8f5fc",foreground="#302b48",font=("Segoe UI",10));style.configure("TButton",font=("Segoe UI",10),padding=8);style.configure("TNotebook",background="#f8f5fc");style.configure("TNotebook.Tab",padding=(14,8))
         shell=ttk.Frame(root,padding=18);shell.pack(fill="both",expand=True)
         ttk.Label(shell,text="Liquid Cast",font=("Segoe UI",28,"bold")).pack(anchor="w");ttk.Label(shell,text="Windows • Local media, web video and Google Cast").pack(anchor="w",pady=(0,12))
@@ -271,15 +173,8 @@ class App:
         self.cast_media(u,mime(u),"Linked media")
     def cast_media(self,u,typ,title):
         if not self.cast:self.say("Connect a TV first.");return
-        c=self.cast;self.say("Preparing media for "+c.name+"…")
-        def work():
-            target=u
-            if typ=="application/x-mpegURL":
-                if self.hls_relay:self.hls_relay.close()
-                self.hls_relay=HLSRelay(lan_for(c.cast_info.host),u)
-                target=self.hls_relay.url
-            c.media_controller.play_media(target,typ,title=title,stream_type="LIVE" if typ=="application/x-mpegURL" else "BUFFERED")
-        self.async_task(work,lambda _:self.say("Media load sent through the HLS relay. Check playback on TV." if typ=="application/x-mpegURL" else "Media load sent. Check playback on TV."))
+        c=self.cast;self.say("Sending to "+c.name+"…")
+        self.async_task(lambda:c.media_controller.play_media(u,typ,title=title,stream_type="LIVE" if typ=="application/x-mpegURL" else "BUFFERED"),lambda _:self.say("Media load sent. Check playback on TV."))
     def choose_file(self):
         p=filedialog.askopenfilename(filetypes=[("Media","*.mp4 *.mkv *.mov *.mp3 *.wav *.m4a *.webm *.aac *.flac"),("All files","*.*")])
         if p:self.file=p;self.local.config(text=Path(p).name)
@@ -299,7 +194,6 @@ class App:
             try:self.browser.stop_discovery()
             except Exception:pass
         if self.relay:self.relay.close()
-        if self.hls_relay:self.hls_relay.close()
         if self.cast:
             try:self.cast.disconnect()
             except Exception:pass
