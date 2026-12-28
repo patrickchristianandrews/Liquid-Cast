@@ -22,9 +22,9 @@ class Tests(unittest.TestCase):
  def test_hls_playlist_rewrite(self):
   relay=HLSRelay.__new__(HLSRelay);relay.items={};import threading;relay.lock=threading.RLock()
   source="https://video.twimg.com/live/master.m3u8?token=abc"
-  manifest=b'#EXTM3U\\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",URI="audio.m3u8"\\n#EXTINF:4,\\nseg-1.ts\\n'
+  manifest=b'#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",URI="audio.m3u8"\n#EXTINF:4,\nseg-1.ts\n'
   rewritten=relay.rewrite(source,manifest)
-  self.assertIn("#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\\"aud\\"",rewritten)
+  self.assertIn('#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud"',rewritten)
   self.assertEqual(len(relay.items),2)
   self.assertIn("https://video.twimg.com/live/audio.m3u8",relay.items.values())
   self.assertIn("https://video.twimg.com/live/seg-1.ts",relay.items.values())
