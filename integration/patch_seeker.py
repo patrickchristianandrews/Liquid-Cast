@@ -100,6 +100,12 @@ def modify_main(s):
                 pref.Edit().Remove("nav").Apply();
                 pager?.SetCurrentItem(destination == "search" ? 1 : destination == "downloads" ? 2 : destination == "browse" ? 3 : 0, false);
             }
+            else
+            {
+                // LM Pastel is the app's home screen. Seeker remains the real
+                // Discovery surface and is opened only when the user taps Discover.
+                OpenLiquidPlayer();
+            }
         }
 
         public bool OnNavigationItemSelected(IMenuItem item)
@@ -149,8 +155,13 @@ def modify_layout(s):
                 <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:text="LIQUID  /  NOW PLAYING" android:textColor="#68617E" android:textSize="10sp"/>
             </LinearLayout>
-            <Button android:id="@+id/liquid_mini_cast" android:layout_width="58dp" android:layout_height="48dp" android:text="Cast" android:textColor="#34304B" android:backgroundTint="#D7E8FC" android:contentDescription="Cast live visuals"/>\n            <Button android:id="@+id/liquid_mini_play" android:layout_width="52dp"
-                android:layout_height="48dp" android:text="▶" android:textColor="#34304B"
+            <Button android:id="@+id/liquid_mini_cast" android:layout_width="56dp" android:layout_height="48dp"
+                android:minWidth="0dp" android:insetLeft="0dp" android:insetRight="0dp" android:padding="0dp"
+                android:singleLine="true" android:text="Cast" android:textSize="11sp" android:textColor="#34304B"
+                android:backgroundTint="#D7E8FC" android:contentDescription="Cast live visuals"/>\n            <Button android:id="@+id/liquid_mini_play" android:layout_width="48dp"
+                android:layout_height="48dp" android:minWidth="0dp" android:insetLeft="0dp"
+                android:insetRight="0dp" android:padding="0dp" android:singleLine="true"
+                android:text="▶" android:textSize="16sp" android:textColor="#34304B"
                 android:backgroundTint="#C9EEE0" android:contentDescription="Play or pause"/>
         </LinearLayout>
         <com.google.android.material.bottomnavigation.BottomNavigationView''')
