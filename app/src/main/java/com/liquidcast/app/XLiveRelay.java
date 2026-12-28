@@ -1,8 +1,9 @@
 package com.liquidcast.app;
 import java.io.*;import java.net.*;import java.nio.charset.StandardCharsets;import java.security.MessageDigest;import java.util.*;import java.util.regex.*;
-/** Relay public X HLS without changing its timeline, audio or segment boundaries. */
+/** Relay public X HLS while preserving playlist timing and never forwarding partial segments. */
 final class XLiveRelay {
  static final Pattern URI_ATTR=Pattern.compile("(?<![A-Z0-9-])URI=\"([^\"]+)\"");
+ static final int MAX_PLAYLIST=2_000_000,MAX_SEGMENT=32*1024*1024,MAX_ATTEMPTS=3;
  static final Map<String,Session> sessions=new LinkedHashMap<>();
  static final class Session {
   final String id=UUID.randomUUID().toString();
@@ -41,27 +42,65 @@ final class XLiveRelay {
    String line=raw.trim();
    if(!line.isEmpty()&&!line.startsWith("#"))out.append(map(s,source,line));
    else if(line.startsWith("#EXT")){Matcher m=URI_ATTR.matcher(raw);StringBuffer b=new StringBuffer();while(m.find())m.appendReplacement(b,Matcher.quoteReplacement("URI=\""+map(s,source,m.group(1))+"\""));m.appendTail(b);out.append(b);}
-   else out.append(raw);out.append('\n');
+   else out.append(raw);out.append('\\n');
   }return out.toString();
  }
  static void header(OutputStream out,String status,String type,long len,String extra)throws IOException{
-  out.write(("HTTP/1.1 "+status+"\r\nContent-Type: "+type+"\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, HEAD, OPTIONS\r\nAccess-Control-Allow-Headers: Range\r\nAccess-Control-Expose-Headers: Content-Length, Content-Range, Accept-Ranges\r\nAccept-Ranges: bytes\r\nCache-Control: no-store\r\nConnection: close\r\n"+(len>=0?"Content-Length: "+len+"\r\n":"")+extra+"\r\n").getBytes(StandardCharsets.US_ASCII));
+  out.write(("HTTP/1.1 "+status+"\\r\\nContent-Type: "+type+"\\r\\nAccess-Control-Allow-Origin: *\\r\\nAccess-Control-Allow-Methods: GET, HEAD, OPTIONS\\r\\nAccess-Control-Allow-Headers: Range\\r\\nAccess-Control-Expose-Headers: Content-Length, Content-Range, Accept-Ranges\\r\\nAccept-Ranges: bytes\\r\\nCache-Control: no-store\\r\\nConnection: close\\r\\n"+(len>=0?"Content-Length: "+len+"\\r\\n":"")+extra+"\\r\\n").getBytes(StandardCharsets.US_ASCII));
  }
+ static final class Upstream {
+  final int status;final String type,contentRange;final byte[] body;final long length;
+  Upstream(int s,String t,String cr,byte[] b,long l){status=s;type=t;contentRange=cr;body=b;length=l;}
+ }
+ static byte[] readBounded(InputStream in,int max,long expected)throws IOException{
+  ByteArrayOutputStream out=new ByteArrayOutputStream(expected>0&&expected<=max?(int)expected:8192);
+  byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1){if(out.size()+n>max)throw new IOException("Upstream segment exceeds safe 32 MB buffer");out.write(buf,0,n);}
+  byte[] bytes=out.toByteArray();if(expected>=0&&bytes.length!=expected)throw new IOException("Incomplete upstream segment ("+bytes.length+"/"+expected+" bytes)");return bytes;
+ }
+ static Upstream fetch(String initial,boolean playlist,String method,String range)throws IOException{
+  IOException last=null;
+  for(int attempt=0;attempt<MAX_ATTEMPTS;attempt++){
+   HttpURLConnection c=null;
+   try{
+    String source=initial;int status=0;
+    for(int hop=0;hop<4;hop++){
+     c=(HttpURLConnection)new URL(source).openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(12000);c.setReadTimeout(30000);c.setRequestProperty("Accept-Encoding","identity");c.setRequestProperty("User-Agent","LiquidCast-HLS/1.0");c.setRequestMethod(playlist?"GET":method);if(!playlist&&range!=null)c.setRequestProperty("Range",range);
+     status=c.getResponseCode();
+     if(status>=300&&status<400){String location=c.getHeaderField("Location");c.disconnect();c=null;if(location==null)throw new IOException("Invalid upstream redirect");source=URI.create(source).resolve(location).toString();if(!allowed(source))throw new IOException("Unsupported X media redirect");continue;}
+     break;
+    }
+    if(c==null)throw new IOException("Too many upstream redirects");
+    if(status==408||status==425||status==429||status>=500){String retry=c.getHeaderField("Retry-After");throw new RetryableIOException("Temporary upstream HTTP "+status,retry);}
+    if(status!=200&&status!=206)throw new IOException("Upstream status "+status);
+    if(playlist&&status!=200)throw new IOException("Partial playlist response");
+    String cr=c.getHeaderField("Content-Range");if(status==206&&(cr==null||!cr.matches("bytes \\d+-\\d+/(?:\\d+|\\*)")))throw new IOException("Invalid upstream Content-Range");
+    long len=c.getContentLengthLong();byte[] body=new byte[0];
+    if(!"HEAD".equals(method)){try(InputStream in=c.getInputStream()){body=readBounded(in,playlist?MAX_PLAYLIST:MAX_SEGMENT,len);}}
+    return new Upstream(status,c.getContentType(),cr,body,len);
+   }catch(RetryableIOException e){last=e;long delay=Math.min(1500,250L*(1L<<attempt));if(e.retryAfter!=null)try{delay=Math.min(2000,Math.max(delay,Long.parseLong(e.retryAfter.trim())*1000L));}catch(Exception ignored){}if(attempt+1<MAX_ATTEMPTS)try{Thread.sleep(delay);}catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new IOException("Relay retry interrupted",interrupted);}
+   }catch(IOException e){last=e;if(attempt+1<MAX_ATTEMPTS)try{Thread.sleep(250L*(attempt+1));}catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new IOException("Relay retry interrupted",interrupted);}
+   }finally{if(c!=null)c.disconnect();}
+  }
+  throw last==null?new IOException("Upstream unavailable"):last;
+ }
+ static final class RetryableIOException extends IOException{final String retryAfter;RetryableIOException(String m,String r){super(m);retryAfter=r;}}
  static boolean serve(String path,String method,String range,OutputStream out)throws IOException{
   int query=path.indexOf('?');if(query>=0)path=path.substring(0,query);String[] p=path.split("/",-1);if(p.length!=2)return false;Session s=session(p[0]);if(s==null)return false;String source=s.get(p[1]);if(source==null)return false;
+  if(!"GET".equals(method)&&!"HEAD".equals(method)&&!"OPTIONS".equals(method)){header(out,"405 Method Not Allowed","text/plain",0,"Allow: GET, HEAD, OPTIONS\\r\\n");out.flush();return true;}
   if("OPTIONS".equals(method)){header(out,"204 No Content","text/plain",0,"");out.flush();return true;}
   if(range!=null&&!range.matches("bytes=(?:\\d+-\\d*|-\\d+)")){header(out,"416 Range Not Satisfiable","text/plain",0,"");out.flush();return true;}
-  boolean playlist=XBroadcast.playlist(source),started=false;HttpURLConnection c=null;
+  boolean playlist=XBroadcast.playlist(source);
   try{
-   int status=0;for(int hop=0;hop<4;hop++){c=(HttpURLConnection)new URL(source).openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(20000);c.setRequestProperty("Accept-Encoding","identity");c.setRequestMethod(playlist?"GET":method);if(!playlist&&range!=null)c.setRequestProperty("Range",range);status=c.getResponseCode();if(status<300||status>=400)break;String location=c.getHeaderField("Location");c.disconnect();c=null;if(location==null)throw new IOException("Invalid redirect");source=URI.create(source).resolve(location).toString();if(!allowed(source))throw new IOException("Unsupported redirect");}if(c==null||status!=200&&status!=206)throw new IOException("Upstream status "+status);
-   if(playlist){if(status!=200)throw new IOException("Partial playlist");byte[] bytes;try(InputStream in=c.getInputStream()){bytes=rewrite(s,source,new String(TorrentCatalog.read(in,2000000),StandardCharsets.UTF_8)).getBytes(StandardCharsets.UTF_8);}
-    started=true;header(out,"200 OK","application/x-mpegURL",bytes.length,"");if(!"HEAD".equals(method))out.write(bytes);
+   Upstream u=fetch(source,playlist,method,range);
+   if(playlist){
+    String manifest=new String(u.body,StandardCharsets.UTF_8);byte[] bytes=rewrite(s,source,manifest).getBytes(StandardCharsets.UTF_8);
+    header(out,"200 OK","application/x-mpegURL",bytes.length,"");if(!"HEAD".equals(method))out.write(bytes);
    }else{
-    String type=c.getContentType(),cr=c.getHeaderField("Content-Range");if(type==null||!type.matches("[A-Za-z0-9.+-]+/[A-Za-z0-9.+-]+(?:;[^\\r\\n]*)?"))type="application/octet-stream";
-    if(status==206&&(cr==null||!cr.matches("bytes \\d+-\\d+/(?:\\d+|\\*)")))throw new IOException("Invalid range");
-    started=true;header(out,status==206?"206 Partial Content":"200 OK",type,c.getContentLengthLong(),status==206?"Content-Range: "+cr+"\r\n":"");
-    if(!"HEAD".equals(method))try(InputStream in=c.getInputStream()){byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);}
-   }out.flush();return true;
-  }catch(IOException e){if(!started){header(out,"502 Upstream unavailable","text/plain",0,"");out.flush();}return true;}finally{if(c!=null)c.disconnect();}
+    String type=u.type;if(type==null||!type.matches("[A-Za-z0-9.+-]+/[A-Za-z0-9.+-]+(?:;[^\\r\\n]*)?"))type="application/octet-stream";
+    header(out,u.status==206?"206 Partial Content":"200 OK",type,"HEAD".equals(method)?u.length:u.body.length,u.status==206?"Content-Range: "+u.contentRange+"\\r\\n":"");
+    if(!"HEAD".equals(method))out.write(u.body);
+   }
+   out.flush();return true;
+  }catch(IOException e){header(out,"502 Upstream unavailable","text/plain",0,"");out.flush();return true;}
  }
 }
