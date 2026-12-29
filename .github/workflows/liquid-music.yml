@@ -157,7 +157,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: python3 integration/ui_test.py output/LM-Pastel-v0.9.0.apk /tmp/songs output/shots
+          script: python3 integration/ui_short.py output/LM-Pastel-v0.9.0.apk /tmp/songs output/shots
       - name: Keep the locked pictures and app on a branch
         if: always()
         run: |
