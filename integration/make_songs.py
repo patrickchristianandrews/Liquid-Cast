@@ -7,7 +7,7 @@ S = [("Midnight City Lights", "The Velvet Hours", "Neon Rooms", 1, 220), ("Paper
      ("Glass Garden and the Very Long Name That Keeps Going", "Harbor Kids", "Low Water", 2, 330), ("Copper Sky", "June Marlow", "Copper Sky", 1, 247), ("Untagged_song", "", "", 0, 294)]
 for n, (t, a, al, no, hz) in enumerate(S):
     f = f"{out}/{n+1:02d} {t[:24].strip()}.mp3" if a else f"{out}/{t}.mp3"
-    src = f"aevalsrc='0.25*sin(2*PI*{hz}*t)*(0.6+0.4*sin(2*PI*2*t))+0.18*sin(2*PI*{hz*1.5}*t)+0.3*sin(2*PI*55*t)*pow(max(0\\,sin(2*PI*1*t))\\,6)+0.08*sin(2*PI*{hz*8}*t)*pow(max(0\\,sin(2*PI*4*t))\\,8)':s=44100:d=60"
+    src = f"aevalsrc='0.25*sin(2*PI*{hz}*t)*(0.6+0.4*sin(2*PI*2*t))+0.18*sin(2*PI*{hz*1.5}*t)+0.3*sin(2*PI*55*t)*pow(max(0\\,sin(2*PI*1*t))\\,6)+0.08*sin(2*PI*{hz*8}*t)*pow(max(0\\,sin(2*PI*4*t))\\,8)':s=44100:d=240"
     tags = [x for k, v in (("title", t), ("artist", a), ("album", al), ("track", str(no)), ("genre", "Dream Pop")) if a for x in ("-metadata", f"{k}={v}")]
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", src, *tags, "-b:a", "128k", f], check=True)
     if n in (2, 4):
