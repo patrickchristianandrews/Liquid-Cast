@@ -4,7 +4,7 @@ import uiautomator2 as u2
 apk, out = sys.argv[1], sys.argv[2]; os.makedirs(out, exist_ok=True); PKG = "com.liquidcast.app"; bad = []
 def sh(*a): return subprocess.run(["adb", "shell", *a], capture_output=True, text=True).stdout
 def ck(n, ok): print(("ok   " if ok else "FAIL ") + n, flush=True); ok or bad.append(n)
-subprocess.run(["adb", "install", "-r", "-g", apk], check=True); d = u2.connect(); sh("cmd", "uimode", "night", "no")
+subprocess.run(["adb", "install", "-r", "-g", apk], check=True); d = u2.connect(); sh("settings", "put", "global", "hide_error_dialogs", "1"); sh("svc", "wifi", "enable"); time.sleep(15); d.press("home"); time.sleep(3); d(text="Wait").exists and d(text="Wait").click(); sh("cmd", "uimode", "night", "no")
 n = [0]
 def low(s):
     """a button further down the page"""
@@ -16,6 +16,7 @@ def low(s):
 def shot(name): n[0] += 1; time.sleep(1.2); d.screenshot(f"{out}/{n[0]:02d}-{name}.png")
 def alive(w): ck(w + ": still running", bool(sh("pidof", PKG).strip()) and not d(textContains="keeps stopping").exists and not d(textContains="isn't responding").exists)
 def tap(o, w):
+    if d(textContains="Launcher isn").exists: d(text="Wait").click(); time.sleep(1)
     if d(text="Got it").exists: d(text="Got it").click(); time.sleep(.8)
     if not o.exists(timeout=6): ck("find " + w, False); return False
     o.click(); time.sleep(1.4); return True
@@ -63,4 +64,4 @@ else: ck("Roku address shows", False)
 sh("settings", "put", "system", "font_scale", "1.6"); launch(); shot("large-text"); alive("large text"); tap(desc("Live TV"), "Live TV"); shot("large-live"); sh("settings", "put", "system", "font_scale", "1.0"); top()
 sh("settings", "put", "system", "accelerometer_rotation", "0"); sh("settings", "put", "system", "user_rotation", "1"); time.sleep(3); shot("sideways"); alive("sideways"); sh("settings", "put", "system", "user_rotation", "0")
 log = subprocess.run(["adb", "logcat", "-d", "-b", "crash"], capture_output=True, text=True).stdout; open(out + "/crash.txt", "w").write(log)
-ck("no crashes in the log", PKG not in log); print(len(bad), "problems:", bad); sys.exit(1 if bad else 0)
+ck("no crashes in the log", PKG not in log); ck("never froze", "ANR in " + PKG not in subprocess.run(["adb", "logcat", "-d"], capture_output=True, text=True).stdout); print(len(bad), "problems:", bad); sys.exit(1 if bad else 0)
