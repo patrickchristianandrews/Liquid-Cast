@@ -310,3 +310,9 @@ for layout_path in [proj/'Resources'/'layout'/'login_viewflipper.xml',proj/'Reso
     updated=re.sub(r'<(?:EditText|androidx\.appcompat\.widget\.AppCompatEditText|com\.google\.android\.material\.textfield\.TextInputEditText)\b[^>]*>',readable,raw,flags=re.S)
     ET.fromstring(updated)
     layout_path.write_text(updated,encoding='utf-8')
+# A note about Wi-Fi was only for testing, and the app speaks of itself by its own name.
+change(proj/'Helpers'/'ConnectionReceiver.cs',lambda s:re.sub(r'SeekerApplication\.Toaster\.ShowToast\("Is Connected[^;]*;','{ }',s))
+own=('keep_alive_service_subtitle','seeker_needs_dl_dir_content','force_filesystem_subtitle','seeker_running','seeker_running_content','successfully_exported','error_dialog_content')
+for f in (proj/'Resources').glob('values*/strings.xml'):
+    s=f.read_text(encoding='utf-8-sig');t=re.sub(r'(<string name="(?:'+'|'.join(own)+r')">)(.*?)(</string>)',lambda m:m.group(1)+m.group(2).replace('SeekerAndroid','LM Pastel').replace('Seeker','LM Pastel')+m.group(3),s,flags=re.S)
+    if t!=s: f.write_text(t,encoding='utf-8')
