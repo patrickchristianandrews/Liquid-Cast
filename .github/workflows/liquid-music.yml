@@ -1,0 +1,173 @@
+name: Liquid Music combined APK
+on:
+  push:
+    branches: [android-0.9]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Test PCM and microphone spectrum analysis
+        run: |
+          mkdir -p /tmp/liquid-signal-test
+          javac -d /tmp/liquid-signal-test app/src/main/java/com/liquidmusic/player/LiquidSignal.java integration/LiquidSignalTest.java
+          java -cp /tmp/liquid-signal-test com.liquidmusic.player.LiquidSignalTest
+      - name: Test equalizer, lyrics and sleep timer
+        run: |
+          mkdir -p /tmp/lm-parts
+          P=app/src/main/java/com/liquidmusic/player
+          javac -d /tmp/lm-parts $P/LiquidEq.java $P/LyricsText.java $P/SleepClock.java integration/PlayerPartsTest.java
+          java -cp /tmp/lm-parts com.liquidmusic.player.PlayerPartsTest
+      - name: Test phone to TV music copy
+        run: |
+          mkdir -p /tmp/lm-share
+          javac -d /tmp/lm-share app/src/main/java/com/liquidmusic/player/MusicShare.java integration/MusicShareTest.java
+          java -cp /tmp/lm-share com.liquidmusic.player.MusicShareTest
+      - name: Verify H264 visual stream transport
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          mkdir -p /tmp/lm-ts
+          javac -d /tmp/lm-ts app/src/main/java/com/liquidmusic/player/VisualTs.java integration/VisualTsTest.java
+          ffmpeg -v error -f lavfi -i color=c=blue:s=1280x720:r=30 -frames:v 1 -c:v libx264 -profile:v baseline -f h264 /tmp/lm-ts/frame.h264
+          java -cp /tmp/lm-ts com.liquidmusic.player.VisualTsTest /tmp/lm-ts/frame.h264 /tmp/lm-ts/visual.ts
+          ffprobe -v error -f mpegts -select_streams v:0 -show_entries stream=codec_name,width,height -of csv=p=0 /tmp/lm-ts/visual.ts | grep 'h264,1280,720'
+          ffmpeg -v error -f mpegts -i /tmp/lm-ts/visual.ts -frames:v 1 -f null -
+          ffmpeg -v error -f lavfi -i testsrc2=s=320x180:r=30 -t 4 -c:v libx264 -profile:v baseline -g 30 -keyint_min 30 -sc_threshold 0 -x264-params aud=1:repeat-headers=1 -f h264 /tmp/lm-ts/motion.h264
+          java -cp /tmp/lm-ts com.liquidmusic.player.VisualTsTest /tmp/lm-ts/motion.h264 /tmp/lm-ts/motion- animated
+          for segment in /tmp/lm-ts/motion-*.ts; do
+            ffmpeg -v error -i "$segment" -f framemd5 - | awk -F, '!/^#/ {print $6}' | sort -u > /tmp/lm-ts/unique
+            test "$(wc -l < /tmp/lm-ts/unique)" -ge 20
+          done
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.401'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0'
+      - name: Verify embedded-tag library and real audio fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p app/libs output /tmp/lm-catalog-test/src/com/liquidmusic/player /tmp/lm-catalog-test/classes
+          base=https://repo.maven.apache.org/maven2/net/jthink/jaudiotagger/3.0.1
+          curl --fail --location --retry 3 "$base/jaudiotagger-3.0.1.jar" -o app/libs/jaudiotagger.jar
+          echo '68aa0fe601b05df683a843acf6f8d4793ab476f47da1ac3dab57e0b1886b0aee  app/libs/jaudiotagger.jar' | sha256sum -c -
+          curl --fail --location --retry 3 "$base/jaudiotagger-3.0.1-sources.jar" -o output/jaudiotagger-3.0.1-sources.jar
+          echo 'd9c79a145944e6bc37579403843c9da84cd81459e42c9877351802ee284f5858  output/jaudiotagger-3.0.1-sources.jar' | sha256sum -c -
+          cp integration/JAUDIOTAGGER-LICENSE.txt output/
+          printf 'package com.liquidmusic.player; class MusicCatalog { static class Track { android.net.Uri uri; String folder; } }\n' > /tmp/lm-catalog-test/src/com/liquidmusic/player/MusicCatalog.java
+          cp="$ANDROID_HOME/platforms/android-36/android.jar:app/libs/jaudiotagger.jar"
+          javac -cp "$cp" -d /tmp/lm-catalog-test/classes /tmp/lm-catalog-test/src/com/liquidmusic/player/MusicCatalog.java app/src/main/java/com/liquidmusic/player/CatalogOrganizer.java integration/CatalogOrganizerTest.java
+          for ext in mp3 flac m4a ogg aiff wma; do
+            f="/tmp/lm-catalog-test/song.$ext"
+            ffmpeg -v error -f lavfi -i sine=frequency=440:duration=1 -metadata artist='Fixture Artist' -metadata album='Fixture Album' -metadata title='Original title' "$f"
+            ffmpeg -v error -i "$f" -map 0:a:0 -f md5 - > "$f.before"
+            java -cp "/tmp/lm-catalog-test/classes:$cp" com.liquidmusic.player.CatalogOrganizerTest "$f"
+            ffmpeg -v error -i "$f" -map 0:a:0 -f md5 - > "$f.after"
+            cmp "$f.before" "$f.after"
+          done
+      - name: Fetch and verify ProjectM
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p app/libs output
+          base=https://github.com/johnneerdael/ProjectM-Android/releases/download/v2.3.57
+          curl --fail --location --retry 3 "$base/projectM-TV-core-2.3.57.aar" -o app/libs/projectM-TV-core.aar
+          curl --fail --location --retry 3 "$base/checksums.txt" -o checksums.txt
+          echo '758dca6c1eafe47831a2d3b3f9adc4f02ba7af9467dcfd6208c9f4801cb0a6b0  checksums.txt' | sha256sum -c -
+          hash=$(awk '/projectM-TV-core-2\.3\.57\.aar/{print $1; exit}' checksums.txt)
+          test "${#hash}" = 64
+          echo "$hash  app/libs/projectM-TV-core.aar" | sha256sum -c -
+          git clone --depth 1 --branch v2.3.57 https://github.com/johnneerdael/ProjectM-Android.git /tmp/projectm-source
+          cp -r /tmp/projectm-source/LICENSE* output/
+          cp /tmp/projectm-source/docs/THIRD_PARTY.md output/
+      - name: Fetch pinned Seeker source
+        run: |
+          git init /tmp/seeker
+          git -C /tmp/seeker remote add origin https://github.com/jackBonadies/SeekerAndroid.git
+          git -C /tmp/seeker fetch --depth 1 origin df34827cfb4c871b716573f034c8cfc2ebaaafd3
+          git -C /tmp/seeker checkout --detach FETCH_HEAD
+          git -C /tmp/seeker submodule update --init --recursive
+          python3 integration/patch_seeker.py /tmp/seeker "$PWD"
+          cp /tmp/seeker/LICENSE output/SEEKER-LICENSE.txt
+          cp /tmp/seeker/LICENSE output/LICENSE
+          # Keep the upstream library as an app reference, not a separately packed NuGet package.
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("/tmp/seeker/Seeker/Seeker.csproj")
+          s=p.read_text(encoding="utf-8-sig")
+          s=s.replace("<RuntimeIdentifiers>android-arm;android-x86;android-x64;android-arm64</RuntimeIdentifiers>", "<RuntimeIdentifiers>android-arm64;android-x64</RuntimeIdentifiers>")
+          p.write_text(s,encoding="utf-8")
+          p=Path("/tmp/seeker/Seeker/Soulseek.NET-master/src/Soulseek.csproj")
+          s=p.read_text(encoding="utf-8-sig").replace("<GeneratePackageOnBuild>true</GeneratePackageOnBuild>","<GeneratePackageOnBuild>false</GeneratePackageOnBuild>")
+          p.write_text(s,encoding="utf-8")
+          PY
+          cp README.md output/
+          mkdir -p output/receiver && cp receiver/index.html receiver/README.md output/receiver/
+          tar -czf output/Seeker-modified-source.tar.gz --exclude=.git --exclude=projectM.aar -C /tmp/seeker .
+      - name: Install .NET Android workload
+        working-directory: /tmp/seeker
+        run: dotnet workload install android
+      - name: Compile real Soulseek and ProjectM app
+        working-directory: /tmp/seeker
+        run: |
+          dotnet build Seeker/Seeker.csproj -c Debug -f net10.0-android36.0 -t:SignAndroidPackage -p:AndroidKeyStore=false -p:EmbedAssembliesIntoApk=true -p:AndroidPackageFormats=apk -p:ApplicationId=com.liquidmusic.player -p:AndroidUseSharedRuntime=false
+      - name: Verify and stage APK
+        run: |
+          apk=$(find /tmp/seeker/Seeker/bin/Debug -name '*-Signed.apk' -print -quit)
+          test -n "$apk"
+          cp "$apk" output/LM-Pastel-v0.9.0.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose output/LM-Pastel-v0.9.0.apk
+          unzip -l output/LM-Pastel-v0.9.0.apk > /tmp/apk-list
+          grep -F 'assets/lm_receiver.html' /tmp/apk-list
+          grep -E "assets/.*(presets|textures)" /tmp/apk-list > output/PROJECTM-ASSETS.txt
+          "$ANDROID_HOME/build-tools/36.0.0/apkanalyzer" manifest application-id output/LM-Pastel-v0.9.0.apk || true
+          grep 'lib/arm64-v8a/libprojectmtv.so' /tmp/apk-list
+          test -f /tmp/seeker/Seeker/bin/Debug/net10.0-android36.0/Soulseek.dll || find /tmp/seeker/Seeker/bin/Debug -name Soulseek.dll -print -quit | grep .
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging output/LM-Pastel-v0.9.0.apk > output/APK-BADGING.txt
+          grep -F "application-label:'LM Pastel'" output/APK-BADGING.txt
+          grep -E "launchable-activity:.*label='LM Pastel'" output/APK-BADGING.txt
+          sed -n '1,20p' output/APK-BADGING.txt
+          cd output && sha256sum LM-Pastel-v0.9.0.apk > SHA256SUMS.txt
+      - name: Enable KVM for Android launch smoke test
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Make test songs
+        run: |
+          pip install --quiet uiautomator2 mutagen pillow
+          python3 integration/make_songs.py /tmp/songs
+      - name: Try the app on Android
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: python3 integration/ui_test.py output/LM-Pastel-v0.9.0.apk /tmp/songs output/shots
+      - name: Keep the locked pictures and app on a branch
+        if: always()
+        run: |
+          mkdir -p /tmp/keep /tmp/box && cp -r output/shots /tmp/box/ || true
+          cp output/LM-Pastel-v0.9.0.apk /tmp/box/ || true
+          tar cf /tmp/box.tar -C /tmp/box .
+          openssl cms -encrypt -binary -stream -aes256 -outform DER -in /tmp/box.tar -out /tmp/box.bin integration/box.crt
+          split -b 40m -d /tmp/box.bin /tmp/keep/box.part
+          git config user.name patrickchristianandrews
+          git config user.email patrickchristianandrews@users.noreply.github.com
+          git checkout -q --orphan test-result
+          git rm -rqf . && git clean -fdxq
+          cp -r /tmp/keep/. . && git add -A && git commit -qm "Locked test result" && git push -qf origin test-result
