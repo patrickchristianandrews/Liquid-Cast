@@ -27,7 +27,9 @@ def slide(t, back=False):
     """moves the row of tabs until one shows"""
     for _ in range(5):
         if d(text=t).exists: return
-        b = d(text="Songs") if d(text="Songs").exists else d(text="Playlists"); y = sum(b.info["bounds"][k] for k in ("top", "bottom")) / 2; w = d.window_size()[0]; d.swipe(w * (.25 if back else .8), y, w * (.8 if back else .25), y, .3); time.sleep(.6)
+        b = next((d(text=x) for x in ("Playlists", "Hearted", "Recent", "Artists") if d(text=x).exists), None)
+        if b is None: return
+        y = sum(b.info["bounds"][k] for k in ("top", "bottom")) / 2; w = d.window_size()[0]; d.swipe(w * (.25 if back else .8), y, w * (.8 if back else .25), y, .3); time.sleep(.6)
 def tile(name):
     o = desc(name) if desc(name).exists else d(text=name); return tap(o, name)
 def launch():
