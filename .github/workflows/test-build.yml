@@ -1,0 +1,66 @@
+name: Test build
+on:
+  push:
+    branches: [liquid-cast-5]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Verify X link routing
+        run: |
+          mkdir -p /tmp/liquid-cast-tests
+          javac -d /tmp/liquid-cast-tests app/src/main/java/com/liquidcast/app/XSearchRoute.java tests/XSearchRouteTest.java
+          java -cp /tmp/liquid-cast-tests com.liquidcast.app.XSearchRouteTest
+      - name: Verify Python search plugin contract
+        run: PYTHONPATH=app/src/main/python python3 -m unittest discover -s tests -p 'test_nova_runner.py'
+      - name: Verify feed and X media integration fixtures
+        run: |
+          for attempt in 1 2 3; do
+            if gradle --no-daemon :app:testDebugUnitTest; then exit 0; fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            sleep 15
+          done
+      - name: Build Android APK
+        run: |
+          for attempt in 1 2 3; do
+            if gradle --no-daemon :app:assembleDebug; then exit 0; fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            sleep 15
+          done
+      - name: Enable the virtual phone
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          pip install --quiet --break-system-packages uiautomator2 pillow
+      - name: Try the app
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: python3 integration/ui_test.py app/build/outputs/apk/debug/app-debug.apk output/shots
+      - name: Keep the locked result
+        if: always()
+        run: |
+          mkdir -p /tmp/box /tmp/keep; cp -r output/shots /tmp/box/ || true; cp app/build/outputs/apk/debug/app-debug.apk /tmp/box/app.apk || true
+          tar cf /tmp/box.tar -C /tmp/box . && openssl cms -encrypt -binary -stream -aes256 -outform DER -in /tmp/box.tar -out /tmp/box.bin integration/box.crt
+          split -b 40m -d /tmp/box.bin /tmp/keep/box.part
+          git config user.name patrickchristianandrews; git config user.email patrickchristianandrews@users.noreply.github.com
+          git checkout -q --orphan cast-result && git rm -rqf . && git clean -fdxq
+          cp -r /tmp/keep/. . && git add -A && git commit -qm "Locked test result" && git push -qf origin cast-result

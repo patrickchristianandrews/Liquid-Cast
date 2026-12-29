@@ -1,1 +1,1 @@
-<resources><color name="icon_background">#F0E7FB</color></resources>
+<resources><color name="icon_background">#F0E7FB</color><color name="lc_bg">#F8F5FC</color><color name="lc_ink">#241F3D</color><color name="lc_muted">#5F5778</color><color name="lc_accent">#5140C4</color><color name="lc_card">#FFFFFF</color></resources>
