@@ -51,7 +51,7 @@ def fetch(host, path, extra=""):
     q = f"GET {path} HTTP/1.1\\r\\nHost: {host}\\r\\n{extra}\\r\\n"; r = subprocess.run(["adb", "exec-out", f"printf '{q}' | nc -w 8 {host} 18765"], capture_output=True).stdout; a, _, b = r.partition(b"\r\n\r\n"); return a.decode("latin1"), b
 top(); tap(low("Roku or another way to connect"), "other ways"); shot("ways"); tap(txt("Roku"), "Roku"); time.sleep(4); shot("roku"); m = d(textMatches=r"http://[0-9.]+:18765/\w+")
 if m.exists(timeout=5):
-    host, tok = re.match(r"http://([0-9.]+):18765/(\w+)", m.get_text()).groups(); tap(low("Choose local media"), "choose"); time.sleep(3)
+    host, tok = re.match(r"http://([0-9.]+):18765/(\w+)", m.get_text()).groups(); tap(low("Pick a video or photo"), "choose"); time.sleep(3)
     f = d(textContains="Family_trip")
     if not f.exists(timeout=3) and desc("Show roots").exists: desc("Show roots").click(); time.sleep(1.5); tap(txt("Downloads"), "Downloads")
     shot("picker"); tap(d(textContains="Family_trip"), "the video"); time.sleep(4); shot("sent"); alive("sent"); _, j = fetch(host, f"/{tok}/state")
