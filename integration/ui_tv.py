@@ -12,6 +12,7 @@ def shot(name):
 def desc(t, **k): return d(description=t, **k)
 def tap(o, what):
     if d(text="Got it").exists: d(text="Got it").click(); time.sleep(.8)
+    if d(text="Wait").exists: d(text="Wait").click(); time.sleep(1.5)
     if not o.exists(timeout=8): ck("found " + what, False); return False
     o.click(); time.sleep(.9); return True
 def clipped(where):
@@ -38,7 +39,7 @@ def launch():
         if d(text=t).exists: d(text=t).click(); time.sleep(1)
 def act(): return (re.search(r"topResumedActivity=.*", sh("dumpsys", "activity", "activities")) or [""])[0]
 try:
-    sh("logcat", "-c"); launch(); tap(desc("Library"), "Library"); tap(d(text="Choose a folder"), "Choose a folder"); time.sleep(3)
+    sh("settings", "put", "global", "hide_error_dialogs", "1"); sh("logcat", "-c"); launch(); tap(desc("Library"), "Library"); tap(d(text="Choose a folder"), "Choose a folder"); time.sleep(3)
     def folder():
         b = d(textMatches="(?i)use this folder"); b.click() if b.exists(timeout=6) else None; time.sleep(1.5); b = d(textMatches="(?i)allow"); b.click() if b.exists(timeout=5) else None; time.sleep(3)
     for t in ("Music", "Songs"):
