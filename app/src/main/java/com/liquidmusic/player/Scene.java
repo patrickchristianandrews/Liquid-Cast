@@ -30,19 +30,21 @@ final class Scene {
    meter(c,on,w,h);
   }
   static final int[] RAINBOW={0xff2de2ff,0xff4f8dff,0xff9a5bff,0xffff4fd8,0xffff5f7e,0xffffb14a};
-  final Shader[] hue=new Shader[2],heat=new Shader[2],mirror=new Shader[2];final float[] hueW=new float[2],hueH=new float[2];final RectF box=new RectF();
+  final Shader[] heat=new Shader[2];final Shader[][] mirror=new Shader[2][];final float[] hueH=new float[2];static final int[] HUE=colors(RAINBOW,LiquidSignal.BARS);
+  /** one plain color for each bar, blended along the row */
+  static int[] colors(int[] from,int n){int[] out=new int[n];for(int i=0;i<n;i++){float at=i*(from.length-1f)/(n-1);int k=Math.min(from.length-2,(int)at);float f=at-k;int a=from[k],b=from[k+1],c=0xff;for(int shift=16;shift>=0;shift-=8){int x=(a>>shift)&255,y=(b>>shift)&255;c=c<<8|Math.round(x+(y-x)*f);}out[i]=c;}return out;}
+ final RectF box=new RectF();
   /** the bars along the bottom: edge to edge, glowing, with a floating cap on each and a reflection under them */
   void meter(Canvas c,int on,float w,float h){int n=bars.length;float side=w*.035f,wide=(w-2*side)/n,bw=wide*.62f,floor=h*(on==1?.875f:.80f),tall=h*(on==1?.30f:.27f),least=bw*.5f,round=bw*.5f;
-   if(hue[on]==null||hueW[on]!=w||hueH[on]!=h){hueW[on]=w;hueH[on]=h;Shader across=new LinearGradient(side,0,w-side,0,RAINBOW,null,Shader.TileMode.CLAMP);hue[on]=across;
-    heat[on]=new LinearGradient(0,floor-tall,0,floor,new int[]{0xd9ffffff,0x40ffffff,0x00ffffff},new float[]{0,.45f,1},Shader.TileMode.CLAMP);
-    mirror[on]=new ComposeShader(new LinearGradient(side,0,w-side,0,RAINBOW,null,Shader.TileMode.CLAMP),new LinearGradient(0,floor,0,floor+tall*.42f,0x80ffffff,0x00ffffff,Shader.TileMode.CLAMP),PorterDuff.Mode.DST_IN);}
+   if(heat[on]==null||hueH[on]!=h){hueH[on]=h;heat[on]=new LinearGradient(0,floor-tall,0,floor,new int[]{0xd9ffffff,0x40ffffff,0x00ffffff},new float[]{0,.45f,1},Shader.TileMode.CLAMP);
+    mirror[on]=new Shader[n];for(int i=0;i<n;i++)mirror[on][i]=new LinearGradient(0,floor,0,floor+tall*.42f,HUE[i]&0x80ffffff,HUE[i]&0x00ffffff,Shader.TileMode.CLAMP);}
    paint.setStyle(Paint.Style.FILL);float gap=h*.006f;
-   for(int pass=0;pass<5;pass++){paint.setShader(pass==3?heat[on]:pass==4?mirror[on]:hue[on]);float grow=pass==0?wide*.95f:pass==1?wide*.42f:0;
+   for(int pass=0;pass<5;pass++){paint.setShader(pass==3?heat[on]:null);float grow=pass==0?wide*.95f:pass==1?wide*.42f:0;
     for(int i=0;i<n;i++){float x=side+i*wide+(wide-bw)/2,v=bars[i],top=floor-Math.max(least,v*tall);
-     if(pass<2){if(v<.05f)continue;paint.setAlpha((int)((pass==0?34:62)*Math.min(1,v*1.5f)*(.65f+.35f*thump)));box.set(x-grow,top-grow,x+bw+grow,floor+grow*.4f);c.drawRoundRect(box,round+grow,round+grow,paint);}
-     else if(pass==4){paint.setAlpha(255);box.set(x,floor+gap,x+bw,floor+gap+Math.max(least,v*tall)*.42f);c.drawRoundRect(box,round,round,paint);}
-     else{paint.setAlpha(pass==3?255:150+(int)(105*Math.min(1,v*2)));box.set(x,top,x+bw,floor);c.drawRoundRect(box,round,round,paint);}}}
-   paint.setShader(hue[on]);float thick=Math.max(2,bw*.30f);
-   for(int i=0;i<n;i++){if(caps[i]<.04f)continue;float x=side+i*wide+(wide-bw)/2,y=floor-Math.max(least,caps[i]*tall)-thick*2.2f;paint.setAlpha(70);box.set(x-thick,y-thick,x+bw+thick,y+thick*2);c.drawRoundRect(box,thick*1.5f,thick*1.5f,paint);paint.setAlpha(255);box.set(x,y,x+bw,y+thick);c.drawRoundRect(box,thick/2,thick/2,paint);}
+     if(pass<2){if(v<.05f)continue;paint.setColor(HUE[i]);paint.setAlpha((int)((pass==0?34:62)*Math.min(1,v*1.5f)*(.65f+.35f*thump)));box.set(x-grow,top-grow,x+bw+grow,floor+grow*.4f);c.drawRoundRect(box,round+grow,round+grow,paint);}
+     else if(pass==4){paint.setShader(mirror[on][i]);paint.setAlpha(255);box.set(x,floor+gap,x+bw,floor+gap+Math.max(least,v*tall)*.42f);c.drawRoundRect(box,round,round,paint);}
+     else{if(pass==2)paint.setColor(HUE[i]);paint.setAlpha(pass==3?255:150+(int)(105*Math.min(1,v*2)));box.set(x,top,x+bw,floor);c.drawRoundRect(box,round,round,paint);}}}
+   paint.setShader(null);float thick=Math.max(2,bw*.30f);
+   for(int i=0;i<n;i++){if(caps[i]<.04f)continue;float x=side+i*wide+(wide-bw)/2,y=floor-Math.max(least,caps[i]*tall)-thick*2.2f;paint.setColor(HUE[i]);paint.setAlpha(70);box.set(x-thick,y-thick,x+bw+thick,y+thick*2);c.drawRoundRect(box,thick*1.5f,thick*1.5f,paint);paint.setAlpha(255);box.set(x,y,x+bw,y+thick);c.drawRoundRect(box,thick/2,thick/2,paint);}
    paint.setShader(null);paint.setAlpha(255);}
 }
