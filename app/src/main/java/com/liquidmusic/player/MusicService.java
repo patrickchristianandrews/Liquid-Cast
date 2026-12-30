@@ -45,7 +45,7 @@ public final class MusicService extends Service {
   String sign=told+p.playing;if(foreground&&!sign.equals(posted)){posted=sign;getSystemService(NotificationManager.class).notify(ID,build());}
  }
  @Override public int onStartCommand(Intent i,int flags,int id){String a=i==null?null:i.getAction();
-  if("stop".equals(a)){p.stop();stopSelf();return START_NOT_STICKY;}
+  if("stop".equals(a)){p.stop();if(TvOutput.active())TvOutput.stop();stopSelf();return START_NOT_STICKY;}
   if("toggle".equals(a))p.press();else if("previous".equals(a))p.step(-1);else if("next".equals(a))p.step(1);
   if(!foreground){if(Build.VERSION.SDK_INT>=29)startForeground(ID,build(),android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);else startForeground(ID,build());foreground=true;}
   handler.removeCallbacks(tick);handler.post(tick);return START_NOT_STICKY;
