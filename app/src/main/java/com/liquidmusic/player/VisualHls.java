@@ -139,7 +139,7 @@ final class VisualHls {
    codec=MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);codec.configure(f,null,null,MediaCodec.CONFIGURE_FLAG_ENCODE);input=codec.createInputSurface();codec.start();
    }catch(Exception e){if(input!=null){input.release();input=null;}if(codec!=null){codec.release();codec=null;}if(i==sizes.length-1)throw e;size=null;}
    gpu.init(input,size[0],size[1]);
-   VisualTs mux=new VisualTs();byte[] config=new byte[0];long first=-1,origin=0,sent=0,previousPts=-1;MediaCodec.BufferInfo bi=new MediaCodec.BufferInfo();
+   VisualTs mux=new VisualTs();byte[] config=new byte[0];long first=-1,origin=0,sent=0,previousPts=-1,asked=SystemClock.elapsedRealtime();MediaCodec.BufferInfo bi=new MediaCodec.BufferInfo();
    while(running){
     int out=codec.dequeueOutputBuffer(bi,1000);
     if(out==MediaCodec.INFO_OUTPUT_FORMAT_CHANGED){MediaFormat fmt=codec.getOutputFormat();config=VisualTs.join(VisualTs.annex(bytes(fmt.getByteBuffer("csd-0"))),VisualTs.annex(bytes(fmt.getByteBuffer("csd-1"))));}
@@ -150,6 +150,8 @@ final class VisualHls {
      if(key){if(first>=0&&pts>first)add(mux.finish(),(pts-first)/1000000.0);mux.begin();first=pts;data=VisualTs.join(config,VisualTs.annex(data));}else data=VisualTs.annex(data);if(first>=0)mux.video(data,pts,key);
     }
     checkCapture();
+    // one-second pieces by the clock, even when a phone cannot keep up with 30 pictures a second
+    long clock=SystemClock.elapsedRealtime();if(clock-asked>=1000){asked=clock;Bundle b=new Bundle();b.putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME,0);codec.setParameters(b);}
     // Submit only newly captured phone frames. Never manufacture 30fps from a stale image.
     if(capturedFrames!=sent){long timestamp;Picture steps;synchronized(frameLock){sent=capturedFrames;timestamp=lastCapture*1000000L;steps=drawing;if(steps==null)gpu.upload(front,sent);}if(origin==0)origin=timestamp;if(steps==null)gpu.render(timestamp-origin);else if(!gpu.draw(steps,timestamp-origin)&&running){Bitmap b=raster(steps,gpu.width,gpu.height);gpu.upload(b,-2-sent);b.recycle();gpu.render(timestamp-origin);}}
     else if(out<0)Thread.sleep(2);
