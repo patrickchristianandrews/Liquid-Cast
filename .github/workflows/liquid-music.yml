@@ -166,6 +166,7 @@ jobs:
           api-level: 36
           target: google-tv
           arch: x86_64
+          profile: tv_1080p
           disable-animations: true
           script: bash integration/smoke-tv.sh output/LM-Pastel-Google-TV-v0.8.1.apk
       - name: Keep the locked pictures and app on a branch

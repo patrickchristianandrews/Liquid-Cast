@@ -4,6 +4,7 @@ apk="$1"
 pkg=com.liquidmusic.player.tv
 adb install -r "$apk"
 adb logcat -c
+adb shell settings put global hide_error_dialogs 1
 trap 'adb logcat -d -b crash > output/launch-crash.txt || true; adb shell dumpsys activity activities > output/launch-activities.txt || true' EXIT
 adb shell getprop ro.build.characteristics | tee output/TV-EMULATOR.txt
 grep -Ei 'tv|television' output/TV-EMULATOR.txt
