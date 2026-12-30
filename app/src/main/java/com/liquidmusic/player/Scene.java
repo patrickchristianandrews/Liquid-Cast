@@ -5,10 +5,15 @@ import android.os.SystemClock;
 /** The built-in moving pictures. The phone screen has one and the TV has its own, so neither needs the other. */
 final class Scene {
   final MainActivity.Playback p;Scene(MainActivity.Playback p){this.p=p;}
-  final Paint paint=new Paint(3);final Path path=new Path();final float[] smooth=new float[40];long lastTick;float phase,energy;/* 0 is the phone, 1 is the TV */final float[] glowR=new float[2],backW=new float[2],backH=new float[2];final Shader[] background=new Shader[2],glow=new Shader[2],halo=new Shader[2];final int[] NEON={0xffc46bff,0xff4df0e0,0xffff62c4,0xff4fa4ff};final int[] soft=Look.dark?NEON:new int[]{0xffe5cef9,0xffbbf1df,0xffffd4ce,0xffb9dcff};final String[] names={"LIQUID DREAMS","HYPERSPACE","COSMIC DUST","PULSE","AMBIENT"};
+  final Paint paint=new Paint(3);final Path path=new Path();final float[] smooth=new float[40],bars=new float[LiquidSignal.BARS],caps=new float[LiquidSignal.BARS],fall=new float[LiquidSignal.BARS];float thump;long lastTick;float phase,energy;/* 0 is the phone, 1 is the TV */final float[] glowR=new float[2],backW=new float[2],backH=new float[2];final Shader[] background=new Shader[2],glow=new Shader[2],halo=new Shader[2];final int[] NEON={0xffc46bff,0xff4df0e0,0xffff62c4,0xff4fa4ff};final int[] soft=Look.dark?NEON:new int[]{0xffe5cef9,0xffbbf1df,0xffffd4ce,0xffb9dcff};final String[] names={"LIQUID DREAMS","HYPERSPACE","COSMIC DUST","PULSE","AMBIENT"};
   Shader back(float w,float h,boolean deep){return new LinearGradient(0,0,w,h,deep?new int[]{0xff1d0b45,0xff0b0924,0xff06283f}:new int[]{0xff3a2a6a,0xff4d4f8f,0xff2d6272},null,Shader.TileMode.CLAMP);}
   void step(){long now=SystemClock.elapsedRealtime();float dt=lastTick==0?.016f:Math.min(.05f,(now-lastTick)/1000f);lastTick=now;boolean live=(p.playing||p.externalInput)&&now-p.lastPcmAt<250;LiquidSignal.Frame signal=p.frame;float ease=(float)(1-Math.exp(-dt*36));energy+=((live?signal.level:0)-energy)*ease;phase+=dt*(.12f+energy*1.4f);
-   for(int i=0;i<smooth.length;i++){float dest=live?signal.bands[i]:0;smooth[i]+=(dest-smooth[i])*(dest>smooth[i]?ease:(float)(1-Math.exp(-dt*14)));}}
+   float up=(float)(1-Math.exp(-dt*48)),down=(float)(1-Math.exp(-dt*11)),low=0;int n=bars.length;
+   for(int i=0;i<n;i++){float dest=live?signal.bars[i]:0;bars[i]+=(dest-bars[i])*(dest>bars[i]?up:down);if(i<8)low+=bars[i]/8;
+    // the cap is thrown up by its bar, hangs for a moment, then drops
+    if(bars[i]>=caps[i]){caps[i]=bars[i];fall[i]=-.35f;}else{fall[i]+=dt*2.6f;if(fall[i]>0)caps[i]=Math.max(bars[i],caps[i]-fall[i]*dt);}}
+   thump+=(low-thump)*(low>thump?up:down);
+   for(int i=0;i<smooth.length;i++){float at=i*(n-1f)/(smooth.length-1);int k=Math.min(n-2,(int)at);smooth[i]=bars[k]+(bars[k+1]-bars[k])*(at-k);}}
   /** the strength between two notes, so the rings bend instead of making steps */
   float band(float at){int n=smooth.length,k=(int)at;float f=at-k;f=f*f*(3-2*f);return smooth[k%n]+(smooth[(k+1)%n]-smooth[k%n])*f;}
   void drawVisual(Canvas c,int on,float w,float h,float u){float cx=w*.5f,cy=h*.46f,base=Math.min(w,h)*.25f;/* a TV always gets the deep colors: lines stand out more across a room */boolean deep=on==1||Look.dark;int[] palette=deep?NEON:soft;if(background[on]==null||backW[on]!=w||backH[on]!=h){backW[on]=w;backH[on]=h;background[on]=back(w,h,deep);}
@@ -22,6 +27,22 @@ final class Scene {
    else if(p.style==2){paint.setStyle(Paint.Style.FILL);for(int i=0;i<96;i++){double angle=i*2.399963+phase*.1;float r=base*(.2f+(i%17)/8f)*(1+smooth[i%40]*.24f);paint.setColor(palette[i%4]);paint.setAlpha((int)(80+150*smooth[i%40]));c.drawCircle(cx+(float)Math.cos(angle)*r,cy+(float)Math.sin(angle)*r,u*(1)+smooth[i%40]*u*(5),paint);}}
    else if(p.style==4){for(int j=0;j<5;j++){paint.setColor(palette[j%4]);paint.setAlpha(85+j*12);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(u*(3));path.reset();for(int i=0;i<=96;i++){float x=w*i/96f,y=h*(.25f+.12f*j)+(float)Math.sin(i*.065+phase*.7+j)*base*(.25f+energy*.55f);if(i==0)path.moveTo(x,y);else path.lineTo(x,y);}c.drawPath(path,paint);}}
    else{for(int ring=0;ring<4;ring++){paint.setColor(palette[ring]);paint.setAlpha(100+ring*35);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(1,u*(1)+energy*u*(2)));path.reset();for(int i=0;i<=160;i++){double angle=i*2*Math.PI/160;float v=band(i%160/4f);float radius=base*(.76f+ring*.15f)+base*(v*(p.style==3?.35f:.88f)+energy*(p.style==3?.7f:.38f))*(1+ring*.10f);radius+=(float)(base*(.018+.08*energy)*Math.sin(angle*3+phase*(ring+1)));float x=cx+(float)Math.cos(angle+phase*.25*ring)*radius,y=cy+(float)Math.sin(angle+phase*.25*ring)*radius;if(i==0)path.moveTo(x,y);else path.lineTo(x,y);}path.close();c.drawPath(path,paint);}}
-   paint.setStyle(Paint.Style.FILL);paint.setAlpha(255);paint.setColor(0xffe9defb);float bw=w*.78f/smooth.length,x0=w*.11f;for(int i=0;i<smooth.length;i++){float bar=Math.max(u*(2),smooth[i]*h*.25f);paint.setColor(palette[i*4/smooth.length]);float x=x0+i*bw;c.drawRoundRect(x,h*.80f-bar,x+bw*.65f,h*.80f,u*(2),u*(2),paint);}
+   meter(c,on,w,h);
   }
+  static final int[] RAINBOW={0xff2de2ff,0xff4f8dff,0xff9a5bff,0xffff4fd8,0xffff5f7e,0xffffb14a};
+  final Shader[] hue=new Shader[2],heat=new Shader[2],mirror=new Shader[2];final float[] hueW=new float[2],hueH=new float[2];final RectF box=new RectF();
+  /** the bars along the bottom: edge to edge, glowing, with a floating cap on each and a reflection under them */
+  void meter(Canvas c,int on,float w,float h){int n=bars.length;float side=w*.035f,wide=(w-2*side)/n,bw=wide*.62f,floor=h*(on==1?.875f:.80f),tall=h*(on==1?.30f:.27f),least=bw*.5f,round=bw*.5f;
+   if(hue[on]==null||hueW[on]!=w||hueH[on]!=h){hueW[on]=w;hueH[on]=h;Shader across=new LinearGradient(side,0,w-side,0,RAINBOW,null,Shader.TileMode.CLAMP);hue[on]=across;
+    heat[on]=new LinearGradient(0,floor-tall,0,floor,new int[]{0xd9ffffff,0x40ffffff,0x00ffffff},new float[]{0,.45f,1},Shader.TileMode.CLAMP);
+    mirror[on]=new ComposeShader(new LinearGradient(side,0,w-side,0,RAINBOW,null,Shader.TileMode.CLAMP),new LinearGradient(0,floor,0,floor+tall*.42f,0x80ffffff,0x00ffffff,Shader.TileMode.CLAMP),PorterDuff.Mode.DST_IN);}
+   paint.setStyle(Paint.Style.FILL);float gap=h*.006f;
+   for(int pass=0;pass<5;pass++){paint.setShader(pass==3?heat[on]:pass==4?mirror[on]:hue[on]);float grow=pass==0?wide*.95f:pass==1?wide*.42f:0;
+    for(int i=0;i<n;i++){float x=side+i*wide+(wide-bw)/2,v=bars[i],top=floor-Math.max(least,v*tall);
+     if(pass<2){if(v<.05f)continue;paint.setAlpha((int)((pass==0?34:62)*Math.min(1,v*1.5f)*(.65f+.35f*thump)));box.set(x-grow,top-grow,x+bw+grow,floor+grow*.4f);c.drawRoundRect(box,round+grow,round+grow,paint);}
+     else if(pass==4){paint.setAlpha(255);box.set(x,floor+gap,x+bw,floor+gap+Math.max(least,v*tall)*.42f);c.drawRoundRect(box,round,round,paint);}
+     else{paint.setAlpha(pass==3?255:150+(int)(105*Math.min(1,v*2)));box.set(x,top,x+bw,floor);c.drawRoundRect(box,round,round,paint);}}}
+   paint.setShader(hue[on]);float thick=Math.max(2,bw*.30f);
+   for(int i=0;i<n;i++){if(caps[i]<.04f)continue;float x=side+i*wide+(wide-bw)/2,y=floor-Math.max(least,caps[i]*tall)-thick*2.2f;paint.setAlpha(70);box.set(x-thick,y-thick,x+bw+thick,y+thick*2);c.drawRoundRect(box,thick*1.5f,thick*1.5f,paint);paint.setAlpha(255);box.set(x,y,x+bw,y+thick);c.drawRoundRect(box,thick/2,thick/2,paint);}
+   paint.setShader(null);paint.setAlpha(255);}
 }

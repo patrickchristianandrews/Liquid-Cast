@@ -127,19 +127,19 @@ jobs:
         run: |
           apk=$(find /tmp/seeker/Seeker/bin/Debug -name '*-Signed.apk' -print -quit)
           test -n "$apk"
-          cp "$apk" output/LM-Pastel-v0.9.2.apk
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose output/LM-Pastel-v0.9.2.apk
-          unzip -l output/LM-Pastel-v0.9.2.apk > /tmp/apk-list
+          cp "$apk" output/LM-Pastel-v0.9.3.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose output/LM-Pastel-v0.9.3.apk
+          unzip -l output/LM-Pastel-v0.9.3.apk > /tmp/apk-list
           grep -F 'assets/lm_receiver.html' /tmp/apk-list
           grep -E "assets/.*(presets|textures)" /tmp/apk-list > output/PROJECTM-ASSETS.txt
-          "$ANDROID_HOME/build-tools/36.0.0/apkanalyzer" manifest application-id output/LM-Pastel-v0.9.2.apk || true
+          "$ANDROID_HOME/build-tools/36.0.0/apkanalyzer" manifest application-id output/LM-Pastel-v0.9.3.apk || true
           grep 'lib/arm64-v8a/libprojectmtv.so' /tmp/apk-list
           test -f /tmp/seeker/Seeker/bin/Debug/net10.0-android36.0/Soulseek.dll || find /tmp/seeker/Seeker/bin/Debug -name Soulseek.dll -print -quit | grep .
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging output/LM-Pastel-v0.9.2.apk > output/APK-BADGING.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging output/LM-Pastel-v0.9.3.apk > output/APK-BADGING.txt
           grep -F "application-label:'LM Pastel'" output/APK-BADGING.txt
           grep -E "launchable-activity:.*label='LM Pastel'" output/APK-BADGING.txt
           sed -n '1,20p' output/APK-BADGING.txt
-          cd output && sha256sum LM-Pastel-v0.9.2.apk > SHA256SUMS.txt
+          cd output && sha256sum LM-Pastel-v0.9.3.apk > SHA256SUMS.txt
       - name: Enable KVM for Android launch smoke test
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -159,12 +159,12 @@ jobs:
           disable-animations: true
           ram-size: 6144M
           cores: 4
-          script: python3 integration/ui_milk.py output/LM-Pastel-v0.9.2.apk /tmp/songs output/shots
+          script: python3 integration/ui_bars.py output/LM-Pastel-v0.9.3.apk /tmp/songs output/shots
       - name: Keep the locked pictures and app on a branch
         if: always()
         run: |
           mkdir -p /tmp/keep /tmp/box && cp -r output/shots /tmp/box/ || true
-          cp output/LM-Pastel-v0.9.2.apk /tmp/box/ || true
+          cp output/LM-Pastel-v0.9.3.apk /tmp/box/ || true
           tar cf /tmp/box.tar -C /tmp/box .
           openssl cms -encrypt -binary -stream -aes256 -outform DER -in /tmp/box.tar -out /tmp/box.bin integration/box.crt
           split -b 40m -d /tmp/box.bin /tmp/keep/box.part
