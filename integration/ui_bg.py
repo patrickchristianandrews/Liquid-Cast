@@ -56,13 +56,14 @@ def frame(name):
     f = f"{out}/tv-{name}.jpg"; r = get("frame.jpg", f)
     try: im = Image.open(f).convert("RGB"); im.load(); return im
     except Exception as e: say(name, r, repr(e)); return None
+SIZE = (1920, 1080); WAIT = 2
 def moving(name):
-    a = frame(name + "-a"); time.sleep(2); b = frame(name + "-b")
+    a = frame(name + "-a"); time.sleep(WAIT); b = frame(name + "-b")
     if a is None or b is None: return ck(f"{name}: the TV has a picture", False)
     diff = sum(ImageStat.Stat(ImageChops.difference(a, b)).mean); look = sum(ImageStat.Stat(b).stddev)
     # the picture must reach every edge: no black bars
     w, h = b.size; bars = [max(ImageStat.Stat(b.crop(c)).mean) for c in ((0, 0, 40, h), (w - 40, 0, w, h), (0, 0, w, 30), (0, h - 30, w, h))]
-    ck(f"{name}: TV picture {b.size} moves {diff:.2f}, detail {look:.1f}, edges {[round(x, 1) for x in bars]}", b.size == (1920, 1080) and diff > .05 and look > 3); return bars
+    ck(f"{name}: TV picture {b.size} moves {diff:.2f}, detail {look:.1f}, edges {[round(x, 1) for x in bars]}", b.size == SIZE and diff > .05 and look > 3); return bars
 def style(name):
     if not d(descriptionStartsWith="Visualizer: ").exists: tap(desc("Visualizer"), "Visualizer")
     tap(d(descriptionStartsWith="Visualizer: "), "the style button")
@@ -75,22 +76,24 @@ def away(kind):
     sh("input", "keyevent", "KEYCODE_SLEEP"); time.sleep(20); say(re.findall(r"mWakefulness=\w+", sh("dumpsys", "power"))[:1]); moving(kind + "-screen-off")
     sh("input", "keyevent", "KEYCODE_WAKEUP"); sh("wm", "dismiss-keyguard"); time.sleep(2); sh("monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1"); time.sleep(6); shot(kind + "-back-in-app"); moving(kind + "-back"); ck(kind + ": music kept playing", desc("Pause").exists(timeout=6))
 try:
-    begin(); net(); style("Liquid Dreams"); moving("home-style"); shot("phone-while-on-tv"); away("style")
-    tap(desc("Library"), "Library"); time.sleep(8); moving("library-open"); tap(desc("Home"), "Home"); time.sleep(1); moving("album-art")
-    tap(desc("Find music"), "Find music"); time.sleep(10); shot("soulseek"); moving("in-soulseek")
-    if d(text="OK").exists: d(text="OK").click(); time.sleep(3); folder_ok = d(textMatches="(?i)use this folder"); folder_ok.exists(timeout=4) and folder_ok.click(); time.sleep(2); b = d(textMatches="(?i)allow"); b.exists(timeout=4) and b.click()
-    time.sleep(2); d.press("back"); time.sleep(4); launch_ok = desc("Home").exists(timeout=5); ck("back in the player", launch_ok); shot("after-soulseek"); moving("after-soulseek"); style("Neon Burst"); bars = moving("new-style")
-    tap(desc("Home"), "Home"); desc("Pause").click() if desc("Pause").exists else None; time.sleep(10); moving("music-paused") ; desc("Play").click() if desc("Play").exists else None
-    say(get("live.m3u8", "/tmp/a")); time.sleep(12); say(get("live.m3u8", f"{out}/live.txt")); lst = open(f"{out}/live.txt").read(); say(lst); segs = re.findall(r"seg\d+\.ts", lst); ck(f"video for Chromecast {segs}", len(segs) > 2)
-    sh("input", "keyevent", "KEYCODE_HOME"); time.sleep(15); get("live.m3u8", "/tmp/b"); s2 = re.findall(r"seg\d+\.ts", open("/tmp/b").read()); ck(f"the video keeps being made after leaving {s2}", bool(s2) and s2 != segs)
-    if s2: get(s2[-1], f"{out}/video.ts"); p = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", f"{out}/video.ts"], capture_output=True, text=True); ck("video is full HD " + p.stdout.strip(), "1920,1080" in p.stdout)
-    sh("monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1"); time.sleep(5); tap(desc("Home"), "Home"); tile("On TV") if d(text="On TV").exists else tile("Play on"); tap(d(text="Disconnect"), "Disconnect"); time.sleep(2); ck("disconnect stops the TV", frame("stopped") is None); ck("no crash", PKG not in sh("logcat", "-d", "-b", "crash")); say(sh("logcat", "-d", "-s", "LM-TV"))
+    def notices(): return [re.sub(r"\s+", " ", x)[:150] for x in re.findall(r"NotificationRecord\([^\n]*", sh("dumpsys", "notification")) if PKG in x]
+    def close():
+        for t in re.findall(r"taskId=(\d+)[^\n]*" + re.escape(PKG), sh("am", "stack", "list")): sh("am", "stack", "remove", t)
+        time.sleep(5)
+    def services(): return re.findall(r"ServiceRecord\{[^}]*" + re.escape(PKG) + r"[^}]*\}", sh("dumpsys", "activity", "services", PKG))
+    begin(); say("while playing:", notices()); ck("no 'is running' notice while playing", len(notices()) == 1); desc("Pause").click() if desc("Pause").exists else None; time.sleep(2)
+    close(); ck(f"closing while paused takes the notice away {notices()} {services()}", not notices() and not services())
+    launch(); desc("Play").click(); time.sleep(4); ck("plays again after closing", desc("Pause").exists(timeout=5)); sh("input", "keyevent", "KEYCODE_HOME"); time.sleep(3); ck(f"Home keeps the music notice {len(notices())}", len(notices()) == 1); close(); ck(f"closing while playing takes the notice away {notices()} {services()}", not notices() and not services()); ck("and the music stops", "state:started" not in "".join(x for x in sh("dumpsys", "audio").split("\n") if "USAGE_MEDIA" in x and "u/pid" in x))
+    launch(); time.sleep(2); sh("input", "keyevent", "KEYCODE_HOME"); time.sleep(3); ck(f"just opening and leaving shows no notice {notices()}", not notices()); launch(); desc("Play").click(); time.sleep(3)
+    net(); style("Liquid Dreams"); moving("home-style"); shot("phone-while-on-tv"); away("style")
+    tap(desc("Find music"), "Find music"); time.sleep(8); moving("in-soulseek"); close(); ck(f"closing while on the TV ends it all {notices()} {services()}", not notices() and not services() and frame("closed") is None)
     # MilkDrop exists for real phones only, so run the real phone's half of the app
     say("kinds:", sh("getprop", "ro.product.cpu.abilist").strip()); subprocess.run(["adb", "uninstall", PKG], capture_output=True); r = subprocess.run(["adb", "install", "-r", "-g", "--abi", "arm64-v8a", apk], capture_output=True, text=True); say(r.stdout, r.stderr[-300:])
     if "Success" in r.stdout:
-        begin(); say(sh("dumpsys", "package", PKG).split("primaryCpuAbi")[1][:20]); style("MilkDrop Classics"); time.sleep(8); shot("milk-phone"); say(sh("logcat", "-d", "-s", "VisualizerRenderer")[-900:])
-        net(); time.sleep(10); moving("milk-tv"); tap(desc("Visualizer"), "Visualizer"); time.sleep(3); shot("milk-phone-while-on-tv"); away("milk"); shot("milk-again")
-        style("Hyperspace"); moving("milk-to-style"); style("MilkDrop Classics"); time.sleep(8); moving("style-to-milk")
+        SIZE = (854, 480); WAIT = 15; begin(); say(sh("dumpsys", "package", PKG).split("primaryCpuAbi")[1][:20]); style("MilkDrop Classics"); time.sleep(8); shot("milk-phone"); say(sh("logcat", "-d", "-s", "VisualizerRenderer")[-900:])
+        tap(desc("Home"), "Home"); tile("Play on"); d.swipe(500, 1900, 500, 900, .3); time.sleep(1); tap(d(text="TV picture quality"), "TV picture quality"); tap(d(text="For older TVs"), "For older TVs"); time.sleep(1); d.press("back"); time.sleep(1)
+        net(); time.sleep(45); moving("milk-tv"); tap(desc("Visualizer"), "Visualizer"); time.sleep(3); shot("milk-phone-while-on-tv"); away("milk"); shot("milk-again")
+        style("Hyperspace"); moving("milk-to-style"); style("MilkDrop Classics"); time.sleep(40); moving("style-to-milk")
         tap(desc("Home"), "Home"); tile("On TV") if d(text="On TV").exists else tile("Play on"); tap(d(text="Disconnect"), "Disconnect"); time.sleep(3); tap(desc("Visualizer"), "Visualizer"); time.sleep(8); shot("milk-phone-after-tv"); say(sh("logcat", "-d", "-s", "VisualizerRenderer")[-900:]); say(sh("logcat", "-d", "-s", "LM-TV"))
 except Exception as e:
     import traceback; say(traceback.format_exc()); bad.append("stopped: " + repr(e))

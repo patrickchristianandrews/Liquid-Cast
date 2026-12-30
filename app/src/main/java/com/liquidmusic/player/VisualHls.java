@@ -71,7 +71,7 @@ final class VisualHls {
  void stop(){running=false;Milk m;synchronized(milkLock){m=milk;milk=null;milkOn=false;}if(m!=null)m.finish();}
  void encodeJpeg(){long sent=0;android.graphics.Matrix over=new android.graphics.Matrix();over.setScale(1,-1);try{while(running){Picture steps;Bitmap b=null;synchronized(frameLock){steps=drawing;if(milkOn){if(shot){b=Bitmap.createBitmap(front,0,0,front.getWidth(),front.getHeight(),over,false);shot=false;}}else if(steps==null||capturedFrames==sent)steps=null;sent=capturedFrames;}
   if(b==null&&!milkOn&&steps!=null)b=raster(steps,quality.w,quality.h);if(b!=null){java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();b.compress(Bitmap.CompressFormat.JPEG,92,out);b.recycle();jpeg=out.toByteArray();}checkCapture();Thread.sleep(12);}}catch(Exception e){error=e.getMessage();running=false;}}
- void checkCapture(){if(SystemClock.elapsedRealtime()-lastCapture>6000)throw new IllegalStateException("The pictures stopped. Connect to your TV again.");}
+ void checkCapture(){if(SystemClock.elapsedRealtime()-lastCapture>(milkOn?30000:8000)/* a MilkDrop pattern can take a while to get ready */)throw new IllegalStateException("The pictures stopped. Connect to your TV again.");}
  synchronized boolean ready(){return segments.size()>=3;}
  synchronized byte[] segment(int n){Segment s=segments.get(n);return s==null?null:s.data;}
  synchronized byte[] playlist(){

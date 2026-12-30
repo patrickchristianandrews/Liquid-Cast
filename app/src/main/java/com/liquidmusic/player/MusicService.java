@@ -14,7 +14,11 @@ public final class MusicService extends Service {
  MediaSession session;
  Handler handler=new Handler(Looper.getMainLooper());
  boolean foreground;String told="",posted="";android.graphics.Bitmap picture;
- final Runnable tick=new Runnable(){public void run(){publish();handler.postDelayed(this,1000);}};
+ /* after five quiet minutes the notice goes away by itself. Your place in the song is kept */
+ static final long QUIET=300000;long quiet;
+ final Runnable tick=new Runnable(){public void run(){long now=SystemClock.elapsedRealtime();if(p.playing||p.held||TvOutput.active())quiet=0;else if(quiet==0)quiet=now;else if(now-quiet>QUIET){stopSelf();return;}publish();handler.postDelayed(this,1000);}};
+ /** swiped away: closing the app closes everything, the TV too */
+ @Override public void onTaskRemoved(Intent i){p.saveResume();p.stop();if(TvOutput.active())TvOutput.stop();stopSelf();super.onTaskRemoved(i);}
  @Override public void onCreate(){
   super.onCreate();p=MainActivity.playback(this);
   if(Build.VERSION.SDK_INT>=26){NotificationChannel c=new NotificationChannel(CHANNEL,"LM Pastel music playback",NotificationManager.IMPORTANCE_LOW);c.setDescription("Now playing and media controls");c.setSound(null,null);getSystemService(NotificationManager.class).createNotificationChannel(c);}

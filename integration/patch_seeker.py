@@ -317,3 +317,8 @@ own=('keep_alive_service_subtitle','seeker_needs_dl_dir_content','force_filesyst
 for f in (proj/'Resources').glob('values*/strings.xml'):
     s=f.read_text(encoding='utf-8-sig');t=re.sub(r'(<string name="(?:'+'|'.join(own)+r')">)(.*?)(</string>)',lambda m:m.group(1)+m.group(2).replace('SeekerAndroid','LM Pastel').replace('Seeker','LM Pastel')+m.group(3),s,flags=re.S)
     if t!=s: f.write_text(t,encoding='utf-8')
+# Closing the app closes it: no "is running" notice unless the person turns that on, and it goes when the app is swiped away.
+# Downloads and music each keep the app awake by themselves while they are going.
+change(proj/'Helpers'/'PreferencesManager.cs',lambda s:replace(s,'prefs.GetBoolean(KeyConsts.M_ServiceOnStartup, true)','prefs.GetBoolean("LM_KeepRunning", false)').replace('KeyConsts.M_ServiceOnStartup','"LM_KeepRunning"'))
+change(proj/'Settings'/'SettingsActivity.Host.cs',lambda s:replace(s,'PreferencesState.StartServiceOnStartup = true;','PreferencesState.StartServiceOnStartup = false;'))
+change(proj/'Main'/'SeekerKeepAliveService.cs',lambda s:replace(s,'        public override void OnCreate()','        public override void OnTaskRemoved(Intent rootIntent)\n        {\n            StopSelf();\n            base.OnTaskRemoved(rootIntent);\n        }\n\n        public override void OnCreate()'))
