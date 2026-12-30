@@ -26,7 +26,7 @@ shutil.copyfile(root/'app/src/main/java/com/liquidmusic/player/VisualHls.java',p
 shutil.copyfile(root/'app/src/main/java/com/liquidmusic/player/PastelCastOptions.java',proj/'LiquidPlayer'/'PastelCastOptions.java')
 shutil.copyfile(root/'receiver/index.html',proj/'LiquidPlayer'/'lm_receiver.html')
 shutil.copyfile(root/'app/libs/projectM-TV-core.aar',proj/'LiquidPlayer'/'projectM.aar')
-for extra in ['Look', 'Sheets', 'SongLyrics', 'LyricsText', 'LiquidEq', 'SleepClock']:
+for extra in ['Look', 'Sheets', 'SongLyrics', 'LyricsText', 'LiquidEq', 'SleepClock', 'Scene']:
     shutil.copyfile(root/f'app/src/main/java/com/liquidmusic/player/{extra}.java',proj/'LiquidPlayer'/f'{extra}.java')
 change(proj/'Seeker.csproj',lambda s:replace(s,'</Project>','''  <ItemGroup>
     <AndroidJavaSource Include="LiquidPlayer/Look.java" />
@@ -35,6 +35,7 @@ change(proj/'Seeker.csproj',lambda s:replace(s,'</Project>','''  <ItemGroup>
     <AndroidJavaSource Include="LiquidPlayer/LyricsText.java" />
     <AndroidJavaSource Include="LiquidPlayer/LiquidEq.java" />
     <AndroidJavaSource Include="LiquidPlayer/SleepClock.java" />
+    <AndroidJavaSource Include="LiquidPlayer/Scene.java" />
     <AndroidLibrary Include="LiquidPlayer/projectM.aar" Bind="false" />
     <AndroidJavaSource Include="LiquidPlayer/MainActivity.java" />
     <AndroidJavaSource Include="LiquidPlayer/LiquidSignal.java" />
