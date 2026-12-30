@@ -1,7 +1,7 @@
 name: LM Pastel Google TV APK
 on:
   push:
-    branches: [lm-pastel-google-tv]
+    branches: [lm-pastel-tv-sharper]
   workflow_dispatch:
 permissions:
   contents: write
@@ -125,32 +125,27 @@ jobs:
       - name: Compile real Soulseek and ProjectM app
         working-directory: /tmp/seeker
         run: |
-          dotnet build Seeker/Seeker.csproj -c Debug -f net10.0-android36.0 -t:SignAndroidPackage -p:AndroidKeyStore=false -p:EmbedAssembliesIntoApk=true -p:AndroidPackageFormats=apk -p:ApplicationId=com.liquidmusic.player.tv -p:AndroidUseSharedRuntime=false
+          dotnet build Seeker/Seeker.csproj -c Debug -f net10.0-android36.0 -t:SignAndroidPackage -p:AndroidKeyStore=false -p:AndroidIncludeDebugSymbols=false -p:EmbedAssembliesIntoApk=true -p:AndroidPackageFormats=apk -p:ApplicationId=com.liquidmusic.player.tv -p:AndroidUseSharedRuntime=false
       - name: Verify and stage APK
         run: |
           apk=$(find /tmp/seeker/Seeker/bin/Debug -name '*-Signed.apk' -print -quit)
           test -n "$apk"
-          cp "$apk" output/LM-Pastel-Google-TV-v0.8.0.apk
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose output/LM-Pastel-Google-TV-v0.8.0.apk
-          unzip -l output/LM-Pastel-Google-TV-v0.8.0.apk > /tmp/apk-list
+          cp "$apk" output/LM-Pastel-Google-TV-v0.8.1.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose output/LM-Pastel-Google-TV-v0.8.1.apk
+          unzip -l output/LM-Pastel-Google-TV-v0.8.1.apk > /tmp/apk-list
           grep -F 'assets/lm_receiver.html' /tmp/apk-list
           grep -E "assets/.*(presets|textures)" /tmp/apk-list > output/PROJECTM-ASSETS.txt
-          "$ANDROID_HOME/build-tools/36.0.0/apkanalyzer" manifest application-id output/LM-Pastel-Google-TV-v0.8.0.apk || true
+          "$ANDROID_HOME/build-tools/36.0.0/apkanalyzer" manifest application-id output/LM-Pastel-Google-TV-v0.8.1.apk || true
           grep 'lib/arm64-v8a/libprojectmtv.so' /tmp/apk-list
           test -f /tmp/seeker/Seeker/bin/Debug/net10.0-android36.0/Soulseek.dll || find /tmp/seeker/Seeker/bin/Debug -name Soulseek.dll -print -quit | grep .
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging output/LM-Pastel-Google-TV-v0.8.0.apk > output/APK-BADGING.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging output/LM-Pastel-Google-TV-v0.8.1.apk > output/APK-BADGING.txt
           grep -F "application-label:'LM Pastel TV'" output/APK-BADGING.txt
           grep -E "launchable-activity:.*label='LM Pastel TV'" output/APK-BADGING.txt
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree output/LM-Pastel-Google-TV-v0.8.0.apk AndroidManifest.xml > output/TV-MANIFEST.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree output/LM-Pastel-Google-TV-v0.8.1.apk AndroidManifest.xml > output/TV-MANIFEST.txt
           grep -F "android.intent.category.LEANBACK_LAUNCHER" output/TV-MANIFEST.txt
           grep -F "android.hardware.touchscreen" output/TV-MANIFEST.txt
           sed -n '1,20p' output/APK-BADGING.txt
-          cd output && sha256sum LM-Pastel-Google-TV-v0.8.0.apk > SHA256SUMS.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: LM-Pastel-Google-TV-v0.8.0-APK
-          path: output/
-          if-no-files-found: error
+          cd output && sha256sum LM-Pastel-Google-TV-v0.8.1.apk > SHA256SUMS.txt
       - name: Make TV launch test use the resolved launcher component
         run: |
           python3 - <<'PY'
@@ -172,20 +167,17 @@ jobs:
           target: google-tv
           arch: x86_64
           disable-animations: true
-          script: bash integration/smoke-tv.sh output/LM-Pastel-Google-TV-v0.8.0.apk
-      - name: Upload launch diagnostics
+          script: bash integration/smoke-tv.sh output/LM-Pastel-Google-TV-v0.8.1.apk
+      - name: Keep the locked pictures and app on a branch
         if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: LM-Pastel-Google-TV-v0.8.0-launch-diagnostics
-          path: output/launch-*.txt
-          if-no-files-found: ignore
-
-      - name: Publish versioned APK after verification
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          tag=lm-pastel-google-tv-v0.8.0
-          tar -czf /tmp/LM-Pastel-Google-TV-v0.8.0-support.tar.gz -C output --exclude='*.apk' .
-          if gh release view "$tag" >/dev/null 2>&1; then echo "Versioned release already exists"; exit 0; fi
-          gh release create "$tag" output/LM-Pastel-Google-TV-v0.8.0.apk /tmp/LM-Pastel-Google-TV-v0.8.0-support.tar.gz --target "$GITHUB_SHA" --title "LM Pastel Google TV v0.8.0" --notes "Selected-folder catalog only, back/forward and scroll restoration, normalized artist/album groups, reviewed embedded metadata and uniform song names. Audio fixtures verified; physical device folder-provider operations and TV remote navigation still need validation."
+          mkdir -p /tmp/keep /tmp/box && cp output/launch-* output/*.png /tmp/box/ || true
+          cp output/LM-Pastel-Google-TV-v0.8.1.apk /tmp/box/ || true
+          tar cf /tmp/box.tar -C /tmp/box .
+          openssl cms -encrypt -binary -stream -aes256 -outform DER -in /tmp/box.tar -out /tmp/box.bin integration/box.crt
+          split -b 40m -d /tmp/box.bin /tmp/keep/box.part
+          git config user.name patrickchristianandrews
+          git config user.email patrickchristianandrews@users.noreply.github.com
+          git checkout -q --orphan tv-result
+          git rm -rqf . && git clean -fdxq
+          cp -r /tmp/keep/. . && git add -A && git commit -qm "Locked test result" && git push -qf origin tv-result

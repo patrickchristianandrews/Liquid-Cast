@@ -18,6 +18,7 @@ for attempt in 1 2; do
   adb shell input keyevent KEYCODE_DPAD_RIGHT
   adb shell input keyevent KEYCODE_DPAD_LEFT
   adb shell input keyevent KEYCODE_DPAD_DOWN
+  adb exec-out screencap -p > "output/screen-$attempt.png"
   if adb logcat -d -b crash | grep -F "Process: $pkg"; then echo "LM Pastel TV crashed"; exit 1; fi
 done
 echo "Android TV launcher, start/relaunch, and D-pad input smoke checks passed."
