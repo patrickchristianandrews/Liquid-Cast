@@ -85,8 +85,12 @@ try:
     net(); style("Hyperspace"); moving("1-style-on-tv"); style("MilkDrop Classics"); time.sleep(45); moving("2-milkdrop-on-tv"); shot("2-phone-shows-the-same")
     away("3-milkdrop"); tap(desc("Library"), "Library"); time.sleep(8); moving("4-milkdrop-library"); tap(desc("Visualizer"), "Visualizer"); time.sleep(8); shot("4-visualizer-again")
     style("Hyperspace"); moving("5-back-to-a-style"); style("MilkDrop Classics"); time.sleep(30); moving("6-milkdrop-again")
+    for i in range(3): style("Pulse"); moving(f"6-{i}-style"); style("MilkDrop Classics"); time.sleep(25); moving(f"6-{i}-milkdrop")
     off(); ck("7-disconnected", frame("7-off") is None); tap(desc("Visualizer"), "Visualizer"); time.sleep(40); shot("7-milkdrop-on-the-phone"); say(sh("logcat", "-d", "-s", "VisualizerRenderer")[-700:])
     net(); time.sleep(45); moving("8-phone-milkdrop-to-tv"); shot("8-phone")
+    off(); subprocess.run(["adb", "uninstall", PKG], capture_output=True); subprocess.run(["adb", "install", "-r", "-g", apk], check=True); SIZE = (1920, 1080); WAIT = 2; begin(); net(); style("Neon Burst"); moving("9-full-hd"); away("9-full-hd"); say(get("live.m3u8", "/tmp/a")); time.sleep(14); get("live.m3u8", "/tmp/b"); ck("9-video for Chromecast", "seg" in open("/tmp/b").read())
+    for t in re.findall(r"taskId=(\d+)[^\n]*" + re.escape(PKG), sh("am", "stack", "list")): sh("am", "stack", "remove", t)
+    time.sleep(5); left = [x for x in re.findall(r"NotificationRecord\([^\n]*", sh("dumpsys", "notification")) if PKG in x]; ck(f"9-closing the app leaves no notice {len(left)}", not left and frame("9-closed") is None)
 except Exception as e:
     import traceback; say(traceback.format_exc()); bad.append("stopped: " + repr(e))
     try: shot("stopped")
