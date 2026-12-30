@@ -90,7 +90,7 @@ try:
     # MilkDrop exists for real phones only, so run the real phone's half of the app
     say("kinds:", sh("getprop", "ro.product.cpu.abilist").strip()); subprocess.run(["adb", "uninstall", PKG], capture_output=True); r = subprocess.run(["adb", "install", "-r", "-g", "--abi", "arm64-v8a", apk], capture_output=True, text=True); say(r.stdout, r.stderr[-300:])
     if "Success" in r.stdout:
-        SIZE = (854, 480); WAIT = 15; begin(); say(sh("dumpsys", "package", PKG).split("primaryCpuAbi")[1][:20]); style("MilkDrop Classics"); time.sleep(8); shot("milk-phone"); say(sh("logcat", "-d", "-s", "VisualizerRenderer")[-900:])
+        SIZE = (1024, 576); WAIT = 15; begin(); say(sh("dumpsys", "package", PKG).split("primaryCpuAbi")[1][:20]); style("MilkDrop Classics"); time.sleep(8); shot("milk-phone"); say(sh("logcat", "-d", "-s", "VisualizerRenderer")[-900:])
         tap(desc("Home"), "Home"); tile("Play on"); d.swipe(500, 1900, 500, 900, .3); time.sleep(1); tap(d(text="TV picture quality"), "TV picture quality"); tap(d(text="For older TVs"), "For older TVs"); time.sleep(1); d.press("back"); time.sleep(1)
         net(); time.sleep(45); moving("milk-tv"); tap(desc("Visualizer"), "Visualizer"); time.sleep(3); shot("milk-phone-while-on-tv"); away("milk"); shot("milk-again")
         style("Hyperspace"); moving("milk-to-style"); style("MilkDrop Classics"); time.sleep(40); moving("style-to-milk")

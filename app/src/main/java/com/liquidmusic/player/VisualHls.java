@@ -18,7 +18,7 @@ final class VisualHls {
   new Profile("Crisp, best for most TVs",1920,1080,30,14000000),
   new Profile("Extra crisp, needs strong Wi-Fi",1920,1080,30,22000000),
   new Profile("Lighter, for weak Wi-Fi",1280,720,30,7000000),
-  new Profile("For older TVs",854,480,30,3000000)
+  new Profile("For older TVs",1024,576,30,4000000)
  };
  static Profile profile(int index){return PROFILES[Math.max(0,Math.min(PROFILES.length-1,index))];}
  final MainActivity.Playback p;final Profile quality;final Object frameLock=new Object();

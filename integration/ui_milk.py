@@ -80,7 +80,7 @@ def off():
     tap(desc("Home"), "Home"); tile("On TV") if d(text="On TV").exists else tile("Play on"); tap(d(text="Disconnect"), "Disconnect"); time.sleep(4)
 try:
     subprocess.run(["adb", "uninstall", PKG], capture_output=True); r = subprocess.run(["adb", "install", "-r", "-g", "--abi", "arm64-v8a", apk], capture_output=True, text=True); say(r.stdout)
-    SIZE = (854, 480); WAIT = 15; begin()
+    SIZE = (1024, 576); WAIT = 15; begin()
     tap(desc("Home"), "Home"); tile("Play on"); d.swipe(500, 1900, 500, 900, .3); time.sleep(1); tap(d(text="TV picture quality"), "TV picture quality"); tap(d(text="For older TVs"), "For older TVs"); time.sleep(1); d.press("back"); time.sleep(1)
     net(); style("Hyperspace"); moving("1-style-on-tv"); style("MilkDrop Classics"); time.sleep(45); moving("2-milkdrop-on-tv"); shot("2-phone-shows-the-same")
     away("3-milkdrop"); tap(desc("Library"), "Library"); time.sleep(8); moving("4-milkdrop-library"); tap(desc("Visualizer"), "Visualizer"); time.sleep(8); shot("4-visualizer-again")
