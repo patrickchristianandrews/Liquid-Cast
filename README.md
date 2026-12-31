@@ -25,3 +25,7 @@ Cast visuals > Send my music to the TV shares the songs in your LM Pastel librar
 
 ## 0.8.0 catalog organization
 The catalog includes only explicitly selected SAF folders (multiple sources supported); it never adds device-wide MediaStore audio or unselected queue items. Select the music transfer/download folder explicitly to include it. Back and Forward retain group, filter, query and list position; artists drill into albums. The organizer detects local filename/metadata discrepancies, can look up MusicBrainz candidates for up to 50 tracks, and provides a per-field per-song review before writing. Uniform filenames use disc-track title.extension; renumbering requires review. Supported embedded-tag fixtures: MP3, FLAC, M4A, Ogg, AIFF and WMA. Other formats can be renamed but embedded writes are skipped. The SAF provider must permit creation and rename; verified staged copies preserve the original as a hidden .LM-Pastel-backup sibling. No backup is indexed; never overwrite an existing song. jaudiotagger 3.0.1 is LGPL-2.1-or-later; binary and corresponding source are pinned and licensed in the support package. Physical provider behavior remains to be tested.
+
+
+## 0.8.1 playback controls
+Repeat now cycles through Off, Track and Queue. Track repeats the current song; Queue repeats the active playback collection, including an album or playlist opened from the catalog. Existing shuffle behavior and queue ordering are retained.

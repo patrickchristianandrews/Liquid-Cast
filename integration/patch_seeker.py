@@ -47,7 +47,7 @@ change(proj/'Seeker.csproj',lambda s:replace(s,'</Project>','''  <ItemGroup>
 </Project>'''))
 manifest=proj/'Properties'/'AndroidManifest.xml'
 def modify_manifest(s):
-    s=s.replace('package="com.companyname.andriodapp1"','package="com.liquidmusic.player"').replace('android:versionCode="152"','android:versionCode="180"').replace('android:versionName="3.15.1"','android:versionName="0.8.0"').replace('android:label="@string/app_name"','android:label="LM Pastel"').replace('android:icon="@mipmap/ic_launcher"','android:icon="@drawable/liquid_icon"')
+    s=s.replace('package="com.companyname.andriodapp1"','package="com.liquidmusic.player"').replace('android:versionCode="152"','android:versionCode="182"').replace('android:versionName="3.15.1"','android:versionName="0.8.2"').replace('android:label="@string/app_name"','android:label="LM Pastel"').replace('android:icon="@mipmap/ic_launcher"','android:icon="@drawable/liquid_icon"')
     s=replace(s,'</application>','<meta-data android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME" android:value="com.liquidmusic.player.PastelCastOptions" />\n<activity android:name="com.liquidmusic.player.MainActivity" android:exported="false" android:launchMode="singleTop" android:theme="@style/DefaultLight_Modern" android:configChanges="orientation|screenSize|keyboardHidden" />\n<service android:name="com.liquidmusic.player.MusicService" android:exported="false" android:foregroundServiceType="mediaPlayback" />\n</application>')
     if 'android.permission.READ_MEDIA_AUDIO' not in s: s=replace(s,'</manifest>','<uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />\n</manifest>')
     if 'android.permission.READ_EXTERNAL_STORAGE' not in s: s=replace(s,'</manifest>','<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />\n</manifest>')
@@ -100,6 +100,12 @@ def modify_main(s):
                 pref.Edit().Remove("nav").Apply();
                 pager?.SetCurrentItem(destination == "search" ? 1 : destination == "downloads" ? 2 : destination == "browse" ? 3 : 0, false);
             }
+            else
+            {
+                // LM Pastel is the app's home screen. Seeker remains the real
+                // Discovery surface and is opened only when the user taps Discover.
+                OpenLiquidPlayer();
+            }
         }
 
         public bool OnNavigationItemSelected(IMenuItem item)
@@ -149,8 +155,13 @@ def modify_layout(s):
                 <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:text="LIQUID  /  NOW PLAYING" android:textColor="#68617E" android:textSize="10sp"/>
             </LinearLayout>
-            <Button android:id="@+id/liquid_mini_cast" android:layout_width="58dp" android:layout_height="48dp" android:text="Cast" android:textColor="#34304B" android:backgroundTint="#D7E8FC" android:contentDescription="Cast live visuals"/>\n            <Button android:id="@+id/liquid_mini_play" android:layout_width="52dp"
-                android:layout_height="48dp" android:text="▶" android:textColor="#34304B"
+            <Button android:id="@+id/liquid_mini_cast" android:layout_width="56dp" android:layout_height="48dp"
+                android:minWidth="0dp" android:insetLeft="0dp" android:insetRight="0dp" android:padding="0dp"
+                android:singleLine="true" android:text="Cast" android:textSize="11sp" android:textColor="#34304B"
+                android:backgroundTint="#D7E8FC" android:contentDescription="Cast live visuals"/>\n            <Button android:id="@+id/liquid_mini_play" android:layout_width="48dp"
+                android:layout_height="48dp" android:minWidth="0dp" android:insetLeft="0dp"
+                android:insetRight="0dp" android:padding="0dp" android:singleLine="true"
+                android:text="▶" android:textSize="16sp" android:textColor="#34304B"
                 android:backgroundTint="#C9EEE0" android:contentDescription="Play or pause"/>
         </LinearLayout>
         <com.google.android.material.bottomnavigation.BottomNavigationView''')
